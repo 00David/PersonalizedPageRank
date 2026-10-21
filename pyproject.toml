@@ -40,3 +40,6 @@ select = [
     "PTH",      # prefer pathlib over os.path
     "RUF",      # ruff-specific rules
 ]
+ignore = [
+    "E741",     # ambiguous variable names (l, O, I): allow math notation like I
+]

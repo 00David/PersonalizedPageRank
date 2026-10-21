@@ -11,8 +11,8 @@ type AdjacencyMatrix = npt.NDArray[np.int64]
 """A graph corresponds to an adjacency matrix of shape (n, n).
 Considering G an AdjacencyMatrix:
 For a given vertex i and its G[i] vector, for each index j in this vector,
-if a G[i][j] == 1, then j is a neighbor of i. The relation is symmetrical.
-."""
+if G[i][j] == 1, then j is a neighbor of i. The relation is symmetrical.
+"""
 
 type PageRankResult = npt.NDArray[np.float64]
 """A page rank result corresponds to a vector of 'n' probabilities:
@@ -30,7 +30,7 @@ class PageRankInitializer(ABC):
 		Returns
 		-------
 		PageRankResult
-			Initial rank vector of shape (n,), whose entries sum to 1.
+			Initial rank vector of length n, whose entries sum to 1.
 		"""
 		...
 
@@ -57,7 +57,7 @@ class PageRankUniformInitializer(PageRankInitializer):
 		Returns
 		-------
 		PageRankResult
-			Rank vector of shape (n,), with every entry equal to 1/n.
+			Rank vector of length n, with every entry equal to 1/n.
 		"""
 		uniform_proba = 1 / self.n
 		return np.full(self.n, uniform_proba)
