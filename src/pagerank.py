@@ -1,54 +1,15 @@
+from pathlib import Path
+
 import numpy as np
 import numpy.typing as npt
 
-from src.types import AdjacencyMatrix, PageRankInitializer, PageRankResult, PageRankUniformInitializer
+from src.types.common import AdjacencyMatrix, PageRankResult
+from src.types.page_rank_initializer import PageRankInitializer, PageRankUniformInitializer
+from src.types.sparse_matrix import SparseMatrix
 
 
-def _compute_nb_successors(matrix: AdjacencyMatrix, i: int) -> np.int64:
-	"""Return the out-degree of vertex i.
-
-	Parameters
-	----------
-	matrix : AdjacencyMatrix
-		Adjacency matrix of shape (n, n): matrix[u, v] = 1 if there is
-		an edge u -> v.
-	i : int
-		Index of the vertex, in [0, n[.
-
-	Returns
-	-------
-	np.int64
-		Number of edges leaving vertex i (sum of row i).
-	"""
-	return np.sum(matrix[i])
-
-
-def _u_links_to_v(matrix: AdjacencyMatrix, u: int, v: int) -> np.bool:
-	"""Tell whether there is an edge from vertex u to vertex v.
-
-	Parameters
-	----------
-	matrix : AdjacencyMatrix
-		Adjacency matrix of shape (n, n): matrix[u, v] = 1 if there is
-		an edge u -> v.
-	u : int
-		Index of the source vertex, in [0, n[.
-	v : int
-		Index of the target vertex, in [0, n[.
-
-	Returns
-	-------
-	np.bool
-		True if the edge j -> i exists, False otherwise.
-	"""
-	return matrix[u, v] == 1
-
-
-def _T_initialization(matrix: AdjacencyMatrix) -> npt.NDArray[np.float64]:
-	"""Build the column-stochastic transition matrix of the graph.
-
-	M[i, j] is the probability that the random surfer moves from vertex j
-	to vertex i.
+def T_initialization_from_AdjacencyMatrix(matrix: AdjacencyMatrix) -> SparseMatrix:
+	"""Build the transition matrix T from a dense adjacency matrix.
 
 	Parameters
 	----------
@@ -57,25 +18,76 @@ def _T_initialization(matrix: AdjacencyMatrix) -> npt.NDArray[np.float64]:
 
 	Returns
 	-------
-	npt.NDArray[np.float64]
-		Transition matrix of shape (n, n), column-stochastic.
+	SparseMatrix
+		T in CSR format: T[v, u] = 1 / out_degree(u) if edge u -> v.
 	"""
 	n = len(matrix)
+	out_degree = matrix.sum(axis=1)  # for each matrix row, computes the sum
 
-	T = np.zeros((n, n))
-	# Fill the matrix T column by column
-	for u in range(n):
-		nb_successors_u = _compute_nb_successors(matrix, u)
-		if nb_successors_u == 0:
-			continue
+	values = []
+	column_index = []
+	row_index = [0]  # row 0 starts at position 0 in 'values'
 
-		# If u has successors, each one gets probability "1/out_degree(u)"
-		proba_successors_u = 1 / nb_successors_u
-		for v in range(n):
-			if _u_links_to_v(matrix, u, v):
-				T[v, u] = proba_successors_u
+	# Build T row by row: row v of T = predecessors of v
+	# <=> iterate over the input matrix column by column
+	for v in range(n):
+		for u in range(n):
+			# Edge u -> v: T[v, u] = 1 / out_degree(u), stored in column u
+			if matrix[u, v] != 0:
+				values.append(1 / out_degree[u])
+				column_index.append(u)
 
-	return T
+		# Row v ends here: the next row starts after all values stored so far
+		row_index.append(len(values))
+
+	return SparseMatrix(values, column_index, row_index)
+
+
+def T_initialization_from_FilePath(filepath: str | Path, undirected: bool = False) -> SparseMatrix:
+	"""Build the transition matrix T from an edge list file (SNAP format).
+
+	Parameters
+	----------
+	filepath : str or Path
+		File with one edge "u v" per line. Lines starting with '#' are ignored.
+	undirected : bool, default False
+		If True, each edge is added in both directions.
+
+	Returns
+	-------
+	SparseMatrix
+		T in CSR format, vertices renumbered in [0, n[.
+	"""
+	# edges: [[0, 1], [0, 2], [1, 3], ...]
+	edges = np.loadtxt(filepath, comments="#", dtype=np.int64, ndmin=2)
+
+	# Renumber vertices in [0, n[, n being the number of distinct vertex ids
+	# ids[i] = original id of vertex i ; edges now uses the new ids
+	ids, edges = np.unique(edges, return_inverse=True)
+	n = len(ids)
+
+	if undirected:
+		# Add each edge in both directions
+		reversed_edges = edges[:, ::-1]  # ':' for evry line ; '::-1' reverse the edge
+		edges = np.concatenate([edges, reversed_edges])
+
+		# Then remove duplicates
+		# (in case the file already contains both "u v" and "v u")
+		edges = np.unique(edges, axis=0)
+
+	src, dst = edges[:, 0], edges[:, 1]
+	out_degree = np.bincount(src, minlength=n)
+
+	# Row v of T = predecessors of v: sort edges by dst, then by src
+	order = np.lexsort((src, dst))
+	src, dst = src[order], dst[order]
+
+	# T[v, u] = 1 / out_degree(u)
+	values = 1 / out_degree[src]
+	# row_index[v] = number of values in rows before v
+	row_index = np.concatenate([[0], np.cumsum(np.bincount(dst, minlength=n))])
+
+	return SparseMatrix(values, src, row_index)
 
 
 def _I_initialization(n: int) -> npt.NDArray[np.float64]:
@@ -94,12 +106,12 @@ def _I_initialization(n: int) -> npt.NDArray[np.float64]:
 	return np.full(n, 1 / n)
 
 
-def _sparse_prod_mat_vect(matrix: npt.NDArray[np.float64], vector: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
-	"""Compute the product between a (sparse) matrix and a vector.
+def _sparse_prod_mat_vect(matrix: SparseMatrix, vector: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+	"""Compute matrix @ vector, visiting only the non-zero values.
 
 	Parameters
 	----------
-	matrix : npt.NDArray[np.float64]
+	matrix : SparseMatrix
 		Matrix of shape (n, n).
 	vector : npt.NDArray[np.float64]
 		Vector of length n.
@@ -107,15 +119,18 @@ def _sparse_prod_mat_vect(matrix: npt.NDArray[np.float64], vector: npt.NDArray[n
 	Returns
 	-------
 	npt.NDArray[np.float64]
-		The product between given matrix and vector, being a vector of length n.
+		Vector of length n.
 	"""
 	n = len(matrix)
 
 	U = np.zeros(n)
-	for i in range(n):
-		for j in range(n):
-			if matrix[i, j] != 0:
-				U[i] = U[i] + matrix[i, j] * vector[j]
+	for row in range(n):
+		start_row = matrix.row_index[row]
+		end_row = matrix.row_index[row + 1]
+		for k in range(start_row, end_row):
+			value = matrix.values[k]
+			value_column = matrix.column_index[k]
+			U[row] += value * vector[value_column]
 	return U
 
 
@@ -137,29 +152,26 @@ def _normalize(vector: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
 
 
 def pagerank(
-	matrix: AdjacencyMatrix,
+	T: SparseMatrix,
 	tp_probability: float = 0.15,
 	epsilon: float = 1e-10,
 	max_iterations: float | None = None,
 	initializer: PageRankInitializer | None = None,
 ) -> tuple[PageRankResult, int]:
-	"""Compute the PageRank vector of a graph using power iteration method.
+	"""Compute the PageRank vector by power iteration.
 
 	Parameters
 	----------
-	matrix : AdjacencyMatrix
-		Sparse adjacency matrix of shape (n, n).
+	T : SparseMatrix
+		Transition matrix of shape (n, n).
 	tp_probability : float, default 0.15
-		Probability of teleporting instead of following an edge.
-		Must be in ]0, 1].
+		Probability of teleporting instead of following an edge. Must be in ]0, 1].
 	epsilon : float, default 1e-10
-		Convergence threshold, on the difference between two successive rank vectors.
+		Stops when the distance between two successive vectors is below epsilon.
 	max_iterations : int or None, default None
 		Maximum number of iterations. If None, iterate until convergence.
 	initializer : PageRankInitializer or None, default None
-		Provides the rank vector at iteration 0. Its entries must sum
-		to 1. If None, a uniform initializer is used (every vertex
-		starts with rank 1/n).
+		Initial vector. If None, uniform (1/n).
 
 	Returns
 	-------
@@ -169,12 +181,11 @@ def pagerank(
 			- The number of pagerank iterations done.
 	"""
 
-	n = len(matrix)
+	n = len(T)
 
 	X_previous = initializer.initialize() if initializer is not None else PageRankUniformInitializer(n).initialize()
 	X = X_previous
 
-	T = _T_initialization(matrix)
 	I = _I_initialization(n)
 
 	delta = np.inf  # delta >= epsilon necessarily True at first iteration
@@ -195,7 +206,19 @@ def pagerank(
 
 
 if __name__ == "__main__":
-	example = np.array([[0, 1, 1, 0], [0, 0, 1, 0], [1, 0, 0, 0], [0, 0, 1, 0]], dtype=np.int64)
+	# same graph as the one slide 105 in the 3rd course
+	# example: AdjacencyMatrix = np.array([[0, 1, 1, 1, 0, 0, 0, 0],
+	# 									 [0, 0, 1, 0, 1, 0, 0, 0],
+	# 									 [0, 0, 0, 0, 0, 0, 1, 1],
+	# 									 [0, 0, 1, 0, 0, 1, 0, 0],
+	# 									 [1, 0, 0, 0, 0, 0, 0, 0],
+	# 									 [1, 0, 0, 0, 0, 0, 0, 0],
+	# 									 [1, 0, 0, 0, 0, 0, 0, 0],
+	# 									 [1, 0, 0, 0, 0, 0, 0, 0]], dtype=np.int64)
 
-	R, iter_R = pagerank(example)
-	print(f"After {iter_R} iterations, got {R}")
+	example: AdjacencyMatrix = np.array([[0, 1, 1, 0], [0, 0, 1, 0], [1, 0, 0, 0], [0, 0, 1, 0]], dtype=np.int64)
+	T = T_initialization_from_AdjacencyMatrix(example)
+	# T = T_initialization_from_FilePath("data/com-dblp.ungraph.txt")
+
+	PR, iter_PR = pagerank(T)
+	print(f"After {iter_PR} iterations, got {PR}")

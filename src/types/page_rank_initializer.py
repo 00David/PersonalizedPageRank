@@ -2,22 +2,8 @@ from abc import ABC, abstractmethod
 from typing import Self, override
 
 import numpy as np
-import numpy.typing as npt
 
-type Vertex = int
-"""A graph vertex corresponds to a unique integer (in the graph)"""
-
-type AdjacencyMatrix = npt.NDArray[np.int64]
-"""A graph corresponds to an adjacency matrix of shape (n, n).
-Considering G an AdjacencyMatrix:
-For a given vertex i and its G[i] vector, for each index j in this vector,
-if G[i][j] == 1, then j is a neighbor of i. The relation is symmetrical.
-"""
-
-type PageRankResult = npt.NDArray[np.float64]
-"""A page rank result corresponds to a vector of 'n' probabilities:
-for an input graph containing 'n' vertices, the page rank algorithm should return
-a result having their respective ranking, as probabilities."""
+from src.types.common import PageRankResult
 
 
 class PageRankInitializer(ABC):
@@ -46,7 +32,7 @@ class PageRankUniformInitializer(PageRankInitializer):
 		Parameters
 		----------
 		n : int
-			Number of vertices in the graph. Must be positive.
+			Number of vertices in the graph. Must be strictly positive.
 		"""
 		self.n = n
 

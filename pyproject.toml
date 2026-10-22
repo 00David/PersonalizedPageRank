@@ -4,6 +4,7 @@ version = "0.1.0"
 requires-python = ">=3.14"
 dependencies = [
     "numpy>=2.5.3",
+    "pytest>=9.1.1",
 ]
 
 [build-system]
@@ -43,3 +44,6 @@ select = [
 ignore = [
     "E741",     # ambiguous variable names (l, O, I): allow math notation like I
 ]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
