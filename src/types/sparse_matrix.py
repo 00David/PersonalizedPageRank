@@ -28,8 +28,15 @@ class SparseMatrix:
 		----------
 		values, column_index, row_index : npt.ArrayLike
 			The three CSR arrays (see attributes), converted to numpy arrays.
+
+		Raises
+		------
+		ValueError
+			If any value given is a zero.
 		"""
 		self.values = np.array(values)
+		if np.any(self.values == 0.0):
+			raise ValueError("SparseMatrix cannot contain zero values")
 		self.column_index = np.array(column_index)
 		self.row_index = np.array(row_index)
 
