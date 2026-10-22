@@ -57,7 +57,7 @@ def test_I_initialization(n: int):
 @pytest.mark.parametrize(
 	"matrix, vector, expected_vector",
 	[
-		(SparseMatrix([0.0, 1.0, 2.0], [0, 1, 2], [0, 1, 2, 3]), np.array([1.0, 2.0, 3.0]), np.array([0.0, 2.0, 6.0])),
+		(SparseMatrix([0.5, 1.0, 2.0], [0, 1, 2], [0, 1, 2, 3]), np.array([1.0, 2.0, 3.0]), np.array([0.5, 2.0, 6.0])),
 		(SparseMatrix([1.0, 1.0, 2.0], [0, 1, 0], [0, 0, 2, 3]), np.array([1.0, 2.0, 3.0]), np.array([0.0, 3.0, 2.0])),
 	],
 )
@@ -73,6 +73,7 @@ def test_sparse_prod_mat_vect(
 	"vector, expected_normalized_vector",
 	[
 		(np.array([1.0, 2.0, 3.0]), np.array([1.0 / 6.0, 2.0 / 6.0, 3.0 / 6.0])),
+		(np.array([0.5, 14.0, 3.0]), np.array([0.5 / 17.5, 14.0 / 17.5, 3.0 / 17.5])),
 		(np.array([0.0, 14.0, 3.0]), np.array([0.0, 14.0 / 17.0, 3.0 / 17.0])),
 	],
 )
