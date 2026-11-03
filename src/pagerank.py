@@ -2,13 +2,13 @@ from pathlib import Path
 
 import numpy as np
 import numpy.typing as npt
+from scipy.sparse import csr_array
 
 from src.types.common import AdjacencyMatrix, PageRankResult
 from src.types.page_rank_initializer import PageRankInitializer, PageRankUniformInitializer
-from src.types.sparse_matrix import SparseMatrix
 
 
-def T_initialization_from_AdjacencyMatrix(matrix: AdjacencyMatrix) -> SparseMatrix:
+def T_initialization_from_AdjacencyMatrix(matrix: AdjacencyMatrix) -> csr_array:
 	"""Build the transition matrix T from a dense adjacency matrix.
 
 	Parameters
@@ -18,7 +18,7 @@ def T_initialization_from_AdjacencyMatrix(matrix: AdjacencyMatrix) -> SparseMatr
 
 	Returns
 	-------
-	SparseMatrix
+	csr_array
 		T in CSR format: T[v, u] = 1 / out_degree(u) if edge u -> v.
 	"""
 	n = len(matrix)
@@ -40,10 +40,10 @@ def T_initialization_from_AdjacencyMatrix(matrix: AdjacencyMatrix) -> SparseMatr
 		# Row v ends here: the next row starts after all values stored so far
 		row_index.append(len(values))
 
-	return SparseMatrix(values, column_index, row_index)
+	return csr_array((values, column_index, row_index), shape=(n, n))
 
 
-def T_initialization_from_FilePath(filepath: str | Path, undirected: bool = False) -> SparseMatrix:
+def T_initialization_from_FilePath(filepath: str | Path, undirected: bool = False) -> csr_array:
 	"""Build the transition matrix T from an edge list file (SNAP format).
 
 	Parameters
@@ -55,39 +55,38 @@ def T_initialization_from_FilePath(filepath: str | Path, undirected: bool = Fals
 
 	Returns
 	-------
-	SparseMatrix
-		T in CSR format, vertices renumbered in [0, n[.
+	csr_array
+		T in CSR format: T[v, u] = 1 / out_degree(u) if edge u -> v.
+		Vertices are renumbered in [0, n[.
 	"""
-	# edges: [[0, 1], [0, 2], [1, 3], ...]
+	# edges: [[u0, v0], [u1, v1], ...] with original SNAP ids
 	edges = np.loadtxt(filepath, comments="#", dtype=np.int64, ndmin=2)
 
-	# Renumber vertices in [0, n[, n being the number of distinct vertex ids
-	# ids[i] = original id of vertex i ; edges now uses the new ids
-	ids, edges = np.unique(edges, return_inverse=True)
+	# Renumber vertices in [0, n[ (SNAP ids are not contiguous)
+	# ids[i] = original id of vertex i
+	# reshape: np.unique flattens its input, we restore the (m, 2) shape
+	ids, inverse = np.unique(edges, return_inverse=True)
+	edges = inverse.reshape(edges.shape)
 	n = len(ids)
 
 	if undirected:
-		# Add each edge in both directions
-		reversed_edges = edges[:, ::-1]  # ':' for evry line ; '::-1' reverse the edge
-		edges = np.concatenate([edges, reversed_edges])
+		# Add each edge in both directions: u -> v and v -> u
+		edges = np.concatenate([edges, edges[:, ::-1]])
 
-		# Then remove duplicates
-		# (in case the file already contains both "u v" and "v u")
-		edges = np.unique(edges, axis=0)
+	# Remove duplicate edges (repeated lines, or both "u v" and "v u" when undirected)
+	edges = np.unique(edges, axis=0)
 
 	src, dst = edges[:, 0], edges[:, 1]
+
+	# out_degree[u] = number of edges leaving u
 	out_degree = np.bincount(src, minlength=n)
 
-	# Row v of T = predecessors of v: sort edges by dst, then by src
-	order = np.lexsort((src, dst))
-	src, dst = src[order], dst[order]
-
-	# T[v, u] = 1 / out_degree(u)
+	# Edge u -> v gives T[v, u] = 1 / out_degree(u): row = dst, column = src
+	# No division by zero: every u in src has at least one outgoing edge
 	values = 1 / out_degree[src]
-	# row_index[v] = number of values in rows before v
-	row_index = np.concatenate([[0], np.cumsum(np.bincount(dst, minlength=n))])
 
-	return SparseMatrix(values, src, row_index)
+	# Built as COO then converted to CSR by SciPy
+	return csr_array((values, (dst, src)), shape=(n, n))
 
 
 def _I_initialization(n: int) -> npt.NDArray[np.float64]:
@@ -104,34 +103,6 @@ def _I_initialization(n: int) -> npt.NDArray[np.float64]:
 		The vector of length n, containing only "1/n".
 	"""
 	return np.full(n, 1 / n)
-
-
-def _sparse_prod_mat_vect(matrix: SparseMatrix, vector: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
-	"""Compute matrix @ vector, visiting only the non-zero values.
-
-	Parameters
-	----------
-	matrix : SparseMatrix
-		Matrix of shape (n, n).
-	vector : npt.NDArray[np.float64]
-		Vector of length n.
-
-	Returns
-	-------
-	npt.NDArray[np.float64]
-		Vector of length n.
-	"""
-	n = len(matrix)
-
-	U = np.zeros(n)
-	for row in range(n):
-		start_row = matrix.row_index[row]
-		end_row = matrix.row_index[row + 1]
-		for k in range(start_row, end_row):
-			value = matrix.values[k]
-			value_column = matrix.column_index[k]
-			U[row] += value * vector[value_column]
-	return U
 
 
 def _normalize(vector: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
@@ -152,7 +123,7 @@ def _normalize(vector: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
 
 
 def pagerank(
-	T: SparseMatrix,
+	T: csr_array,
 	tp_probability: float = 0.15,
 	epsilon: float = 1e-10,
 	max_iterations: float | None = None,
@@ -162,8 +133,8 @@ def pagerank(
 
 	Parameters
 	----------
-	T : SparseMatrix
-		Transition matrix of shape (n, n).
+	T : csr_array
+		Transition matrix of shape (n, n); CSR format.
 	tp_probability : float, default 0.15
 		Probability of teleporting instead of following an edge. Must be in ]0, 1].
 	epsilon : float, default 1e-10
@@ -181,7 +152,7 @@ def pagerank(
 			- The number of pagerank iterations done.
 	"""
 
-	n = len(T)
+	n = len(T.indptr) - 1
 
 	X_previous = initializer.initialize() if initializer is not None else PageRankUniformInitializer(n).initialize()
 	X = X_previous
@@ -195,7 +166,7 @@ def pagerank(
 	while delta >= epsilon and remaining_iterations > 0:
 		X_previous = X
 
-		X = _sparse_prod_mat_vect(T, X_previous) * (1 - tp_probability) + tp_probability * I
+		X = T @ X_previous * (1 - tp_probability) + tp_probability * I
 		X = _normalize(X)
 
 		delta = np.linalg.norm(X - X_previous, ord=1)
