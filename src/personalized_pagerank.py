@@ -2,8 +2,8 @@ import numpy as np
 import numpy.typing as npt
 from scipy.sparse import csr_array
 
-from src.models.common import AdjacencyMatrix, PageRankResult, Vertex
-from src.pagerank import T_initialization_from_AdjacencyMatrix, _dangling_vertices
+from src.common import AdjacencyMatrix, PageRankResult, Vertex
+from src.pagerank import T_PR_initialization_from_AdjacencyMatrix, _dangling_vertices
 
 
 def personalized_pagerank(
@@ -100,8 +100,8 @@ if __name__ == "__main__":
 	# 									 [1, 0, 0, 0, 0, 0, 0, 0]], dtype=np.int64)
 
 	example: AdjacencyMatrix = np.array([[0, 1, 1, 0], [0, 0, 1, 0], [1, 0, 0, 0], [0, 0, 1, 0]], dtype=np.int64)
-	T = T_initialization_from_AdjacencyMatrix(example)
-	# T = T_initialization_from_FilePath("data/com-dblp.ungraph.txt")
+	T = T_PR_initialization_from_AdjacencyMatrix(example)
+	# T = T_PR_initialization_from_AdjacencyMatrix("data/com-dblp.ungraph.txt")
 
 	personalization_vertex = 0
 
@@ -120,7 +120,7 @@ if __name__ == "__main__":
 		[0, 0, 1, 0]
 	], dtype=np.int64)
 
-	T_with_dangling = T_initialization_from_AdjacencyMatrix(example_with_dangling)
+	T_with_dangling = T_PR_initialization_from_AdjacencyMatrix(example_with_dangling)
 	PPR_with_dangling, iter_PPR_with_dangling = personalized_pagerank(
 		T_with_dangling, personalization=personalization_vector
 	)

@@ -1,14 +1,11 @@
-from pathlib import Path
-
 import numpy as np
 import numpy.typing as npt
 from scipy.sparse import csr_array
 
-from src.models.common import AdjacencyMatrix, PageRankResult
-from src.models.page_rank_initializer import PageRankInitializer, PageRankUniformInitializer
+from src.common import AdjacencyMatrix, PageRankResult, csr_size
 
 
-def T_initialization_from_AdjacencyMatrix(matrix: AdjacencyMatrix) -> csr_array:
+def T_PR_initialization_from_AdjacencyMatrix(matrix: AdjacencyMatrix) -> csr_array:
 	"""Build the transition matrix T from a dense adjacency matrix.
 
 	Parameters
@@ -43,40 +40,24 @@ def T_initialization_from_AdjacencyMatrix(matrix: AdjacencyMatrix) -> csr_array:
 	return csr_array((values, column_index, row_index), shape=(n, n))
 
 
-def T_initialization_from_FilePath(filepath: str | Path, undirected: bool = False) -> csr_array:
-	"""Build the transition matrix T from an edge list file (SNAP format).
+def T_PR_initialization_from_CSR(matrix: csr_array) -> csr_array:
+	"""Build the transition matrix T from a sparse adjacency matrix.
 
 	Parameters
 	----------
-	filepath : str or Path
-		File with one edge "u v" per line. Lines starting with '#' are ignored.
-	undirected : bool, default False
-		If True, each edge is added in both directions.
+	matrix : csr_array
+		Adjacency matrix of shape (n, n); CSR format.
 
 	Returns
 	-------
 	csr_array
 		T in CSR format: T[v, u] = 1 / out_degree(u) if edge u -> v.
-		Vertices are renumbered in [0, n[.
 	"""
-	# edges: [[u0, v0], [u1, v1], ...] with original SNAP ids
-	edges = np.loadtxt(filepath, comments="#", dtype=np.int64, ndmin=2)
+	n = csr_size(matrix)
 
-	# Renumber vertices in [0, n[ (SNAP ids are not contiguous)
-	# ids[i] = original id of vertex i
-	# reshape: np.unique flattens its input, we restore the (m, 2) shape
-	ids, inverse = np.unique(edges, return_inverse=True)
-	edges = inverse.reshape(edges.shape)
-	n = len(ids)
-
-	if undirected:
-		# Add each edge in both directions: u -> v and v -> u
-		edges = np.concatenate([edges, edges[:, ::-1]])
-
-	# Remove duplicate edges (repeated lines, or both "u v" and "v u" when undirected)
-	edges = np.unique(edges, axis=0)
-
-	src, dst = edges[:, 0], edges[:, 1]
+	# Explicit list of edges u -> v
+	coo = matrix.tocoo()
+	src, dst = coo.row, coo.col
 
 	# out_degree[u] = number of edges leaving u
 	out_degree = np.bincount(src, minlength=n)
@@ -87,6 +68,23 @@ def T_initialization_from_FilePath(filepath: str | Path, undirected: bool = Fals
 
 	# Built as COO then converted to CSR by SciPy
 	return csr_array((values, (dst, src)), shape=(n, n))
+
+
+def _X_initialization(n: int) -> PageRankResult:
+	"""Build a uniform  pagerank vector, where every vertex has rank 1/n.
+
+	Parameters
+	----------
+	n : int
+		The resulting vector length.
+
+	Returns
+	-------
+	PageRankResult
+		Rank vector of length n, with every entry equal to 1/n.
+	"""
+	uniform_proba = 1 / n
+	return np.full(n, uniform_proba)
 
 
 def _I_initialization(n: int) -> npt.NDArray[np.float64]:
@@ -127,7 +125,6 @@ def pagerank(
 	tp_probability: float = 0.15,
 	epsilon: float = 1e-10,
 	max_iterations: float | None = None,
-	initializer: PageRankInitializer | None = None,
 ) -> tuple[PageRankResult, int]:
 	"""Compute the PageRank vector by power iteration.
 
@@ -141,20 +138,18 @@ def pagerank(
 		Stops when the distance between two successive vectors is below epsilon.
 	max_iterations : int or None, default None
 		Maximum number of iterations. If None, iterate until convergence.
-	initializer : PageRankInitializer or None, default None
-		Initial vector. If None, uniform (1/n).
 
 	Returns
 	-------
 	tuple[PageRankResult, int]
-		Returns the couple made of:
+		Returns the pair made of:
 			- Rank vector of length n, whose entries sum to 1.
 			- The number of pagerank iterations done.
 	"""
 
-	n = len(T.indptr) - 1
+	n = csr_size(T)
 
-	X_previous = initializer.initialize() if initializer is not None else PageRankUniformInitializer(n).initialize()
+	X_previous = _X_initialization(n)
 	X = X_previous
 
 	I = _I_initialization(n)
@@ -228,8 +223,8 @@ if __name__ == "__main__":
 	# 									 [1, 0, 0, 0, 0, 0, 0, 0]], dtype=np.int64)
 
 	example: AdjacencyMatrix = np.array([[0, 1, 1, 0], [0, 0, 1, 0], [1, 0, 0, 0], [0, 0, 1, 0]], dtype=np.int64)
-	T = T_initialization_from_AdjacencyMatrix(example)
-	# T = T_initialization_from_FilePath("data/com-dblp.ungraph.txt")
+	T = T_PR_initialization_from_AdjacencyMatrix(example)
+	# T = T_initialization_from_graph(load_graph("data/com-dblp.ungraph.txt", undirected=True))
 
 	PR, iter_PR = pagerank(T)
 	print(f"After {iter_PR} iterations, got {PR}")
