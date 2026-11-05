@@ -7,8 +7,11 @@ from src.pagerank import (
 	T_initialization_from_FilePath,
 	_I_initialization,
 	_normalize,
+	_dangling_vertices,
+	pagerank,
+	pagerank_correction
 )
-from src.types.common import AdjacencyMatrix
+from src.models.common import AdjacencyMatrix
 
 # same graph as the one slide 105 in the 3rd course
 course3_matrix: AdjacencyMatrix = np.array(

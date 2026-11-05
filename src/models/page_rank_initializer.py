@@ -3,7 +3,7 @@ from typing import Self, override
 
 import numpy as np
 
-from src.types.common import PageRankResult
+from src.models.common import PageRankResult
 
 
 class PageRankInitializer(ABC):
