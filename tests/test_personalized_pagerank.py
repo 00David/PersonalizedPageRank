@@ -1,7 +1,8 @@
 import numpy as np
 import pytest
 
-from src.pagerank import old_pagerank, transition_matrix_from_AdjacencyMatrix
+from src.core_pagerank import transition_matrix_from_AdjacencyMatrix
+from src.pagerank import pagerank
 from src.personalized_pagerank import personalized_pagerank
 
 
@@ -31,7 +32,7 @@ def test_uniform_personalization_matches_pagerank():
 	personalization = np.full(3, 1 / 3)
 
 	personalized_rank, _ = personalized_pagerank(T, personalization)
-	rank, _ = old_pagerank(T)
+	rank, _ = pagerank(T)
 
 	assert personalized_rank == pytest.approx(rank)
 

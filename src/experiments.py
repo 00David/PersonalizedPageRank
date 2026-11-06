@@ -6,11 +6,11 @@ import numpy as np
 import numpy.typing as npt
 from scipy.sparse import csr_array
 
+from src.core_pagerank import transition_matrix_from_CSR
 from src.experiments_utils.colors import generate_colors
 from src.experiments_utils.graph_analysis import compute_degrees, is_directed, plot_degree_distributions
 from src.experiments_utils.pagerank_convergence import measure_pagerank_time, plot_against_precision
 from src.load import load_graphs
-from src.pagerank import transition_matrix_from_CSR
 
 
 def run_all_experiments(input_folder: str, output_folder: str, n_runs_per_measure: int, tp_probabilities: list[float]):
