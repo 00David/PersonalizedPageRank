@@ -1,5 +1,6 @@
 import numpy as np
 import numpy.typing as npt
+from scipy.sparse import csr_array
 
 type Vertex = int
 """A graph vertex corresponds to a unique integer (in the graph)"""
@@ -15,3 +16,19 @@ type PageRankResult = npt.NDArray[np.float64]
 """A page rank result corresponds to a vector of 'n' probabilities:
 for an input graph containing 'n' vertices, the page rank algorithm should return
 a result having their respective ranking, as probabilities."""
+
+
+def csr_size(matrix: csr_array) -> int:
+	"""Return the number of rows (equivalently, columns) of a square sparse adjacency matrix.
+
+	Parameters
+	----------
+	matrix : csr_array
+		Adjacency matrix of shape (n, n); CSR format.
+
+	Returns
+	-------
+	int
+		The number of rows (equivalently, columns) of the given square matrix.
+	"""
+	return len(matrix.indptr) - 1

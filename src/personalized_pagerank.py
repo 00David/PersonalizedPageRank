@@ -2,30 +2,56 @@ import numpy as np
 import numpy.typing as npt
 from scipy.sparse import csr_array
 
-from src.models.common import AdjacencyMatrix, PageRankResult, Vertex
-from src.pagerank import T_initialization_from_AdjacencyMatrix, _dangling_vertices
+from src.common import AdjacencyMatrix, PageRankResult, Vertex, csr_size
+from src.core_pagerank import run_pagerank
+from src.pagerank import transition_matrix_from_AdjacencyMatrix
+
+
+def _PPR_teleportation_vector(n: int, v: Vertex) -> npt.NDArray[np.float64]:
+	"""Build the personalized teleportation vector,
+	where only the given vertex has a probability 1.0, and other vertices have 0.0.
+
+	Parameters
+	----------
+	n : int
+		Number of vertices, i.e. the resulting vector length.
+	v : Vertex
+		Only vertex having a non-null probability.
+
+	Returns
+	-------
+	npt.NDArray[np.float64]
+		Teleportation probability vector of length n, whose only non-null entry is 1.0 for the given vertex
+	"""
+	tp_vector = np.zeros(n, dtype=np.float64)
+	tp_vector[v] = 1.0
+	return tp_vector
+
+
+DEFAULT_PPR_TP_PROBABILITY: float = 0.15
+DEFAULT_PPR_PRECISION: float = 1e-10
+DEFAULT_PPR_MAX_ITERATIONS: None = None
 
 
 def personalized_pagerank(
 	T: csr_array,
-	personalization: Vertex | npt.ArrayLike,
-	tp_probability: float = 0.15,
-	epsilon: float = 1e-10,
-	max_iterations: int | None = None,
+	start: Vertex | npt.ArrayLike,
+	tp_probability: float = DEFAULT_PPR_TP_PROBABILITY,
+	epsilon: float = DEFAULT_PPR_PRECISION,
+	max_iterations: int | None = DEFAULT_PPR_MAX_ITERATIONS,
 ) -> tuple[PageRankResult, int]:
-	"""Compute the Personalized PageRank vector by power iteration.
+	"""Compute the Personalized PageRank vector by power iteration, teleporting to `start`
+	(all on the start vertex, or along the given probability vector).
 
 	Parameters
 	----------
 	T : csr_array
-		Column-stochastic transition matrix in CSR format. A zero column
+		Transition matrix of shape (n, n); CSR format. A zero column
 		corresponds to a dangling vertex.
-	personalization : Vertex or array-like
-		Vertex index to personalize around, or a non-negative probability
-		vector of length ``len(T)``.
+	start : Vertex or array-like
+		Start vertex index, or a non-negative teleportation probability vector of length n.
 	tp_probability : float, default 0.15
-		Probability of teleporting to the personalization distribution. Must be
-		in ``]0, 1]``.
+		Probability of teleporting according to the teleportation vector. Must be in ]0, 1].
 	epsilon : float, default 1e-10
 		Stops when the L1 distance between successive vectors is below epsilon.
 	max_iterations : int or None, default None
@@ -34,58 +60,30 @@ def personalized_pagerank(
 	Returns
 	-------
 	tuple[PageRankResult, int]
-		Personalized rank vector, whose entries sum to 1, and the number of
-		iterations performed.
+		Returns the pair made of:
+			- Rank vector of length n, whose entries sum to 1.
+			- The number of pagerank iterations done.
 
 	Raises
 	------
 	ValueError
-		If the graph, personalization distribution, or iteration parameters are
-		invalid.
+		If the graph, start, or iteration parameters are invalid.
 	"""
-	if T.ndim != 2 or T.shape[0] != T.shape[1]:
-		raise ValueError("T must be a square matrix")
-	n = T.shape[0]
-	if n == 0:
-		raise ValueError("T must contain at least one vertex")
-	if not 0 < tp_probability <= 1:
-		raise ValueError("tp_probability must be in ]0, 1]")
-	if epsilon <= 0:
-		raise ValueError("epsilon must be strictly positive")
-	if max_iterations is not None and max_iterations < 0:
-		raise ValueError("max_iterations must be non-negative")
-
-	if isinstance(personalization, (int, np.integer)):
-		if not 0 <= personalization < n:
-			raise ValueError(f"personalization vertex must be in [0, {n}[")
-		# Create a personalization vector with 1 at the specified vertex and 0 elsewhere
-		personalization_vector = np.zeros(n, dtype=np.float64)
-		personalization_vector[personalization] = 1.0
+	n = csr_size(T)
+	if isinstance(start, (int, np.integer)):
+		if not 0 <= start < n:
+			raise ValueError(f"start vertex must be in [0, {n}[")
+		tp_vector = _PPR_teleportation_vector(n, int(start))
 	else:
-		personalization_vector = np.asarray(personalization, dtype=np.float64)
-		if personalization_vector.shape != (n,):
-			raise ValueError(f"personalization must have shape ({n},)")
-		if not np.all(np.isfinite(personalization_vector)) or np.any(personalization_vector < 0):
-			raise ValueError("personalization must contain finite, non-negative values")
-		if not np.isclose(personalization_vector.sum(), 1.0):
-			raise ValueError("personalization must sum to 1")
+		tp_vector = np.asarray(start, dtype=np.float64)
+		if tp_vector.shape != (n,):
+			raise ValueError(f"teleportation vector must have shape ({n},)")
+		if not np.all(np.isfinite(tp_vector)) or np.any(tp_vector < 0):
+			raise ValueError("teleportation vector must contain finite, non-negative values")
+		if not np.isclose(tp_vector.sum(), 1.0):
+			raise ValueError("teleportation vector must sum to 1")
 
-	dangling_mask = _dangling_vertices(T)
-	rank = personalization_vector.copy()
-	delta = np.inf
-	iterations = 0
-
-	while delta >= epsilon and (max_iterations is None or iterations < max_iterations):
-		dangling_mass = rank[dangling_mask].sum()
-
-		next_rank = (1.0 - tp_probability) * np.asarray(T @ rank).ravel()
-		next_rank += (tp_probability + (1.0 - tp_probability) * dangling_mass) * personalization_vector
-
-		delta = float(np.linalg.norm(next_rank - rank, ord=1))
-		rank = next_rank
-		iterations += 1
-
-	return rank, iterations
+	return run_pagerank(T, tp_vector, tp_probability, epsilon, max_iterations)
 
 
 if __name__ == "__main__":
@@ -100,31 +98,24 @@ if __name__ == "__main__":
 	# 									 [1, 0, 0, 0, 0, 0, 0, 0]], dtype=np.int64)
 
 	example: AdjacencyMatrix = np.array([[0, 1, 1, 0], [0, 0, 1, 0], [1, 0, 0, 0], [0, 0, 1, 0]], dtype=np.int64)
-	T = T_initialization_from_AdjacencyMatrix(example)
-	# T = T_initialization_from_FilePath("data/com-dblp.ungraph.txt")
+	T = transition_matrix_from_AdjacencyMatrix(example)
+	# T = T_PR_initialization_from_AdjacencyMatrix("data/com-dblp.ungraph.txt")
 
-	personalization_vertex = 0
+	start = 0
 
-	PPR, iter_PPR = personalized_pagerank(T, personalization=personalization_vertex)
-	print(f"After {iter_PPR} iterations, got {PPR} for personalization vertex {personalization_vertex}")
+	PPR, iter_PPR = personalized_pagerank(T, start)
+	print(f"After {iter_PPR} iterations, got {PPR} for start vertex {start}")
 
-	personalization_vector = np.array([0.25, 0.25, 0.25, 0.25])
+	tp_vector = np.array([0.25, 0.25, 0.25, 0.25])
 
-	PPR_vector, iter_PPR_vector = personalized_pagerank(T, personalization=personalization_vector)
-	print(f"After {iter_PPR_vector} iterations, got {PPR_vector} for personalization vector {personalization_vector}")
+	PPR_vector, iter_PPR_vector = personalized_pagerank(T, tp_vector)
+	print(f"After {iter_PPR_vector} iterations, got {PPR_vector} for teleportation vector {tp_vector}")
 
-	example_with_dangling = np.array([
-		[0, 1, 1, 0],
-		[0, 0, 1, 0],
-		[0, 0, 0, 0],
-		[0, 0, 1, 0]
-	], dtype=np.int64)
+	example_with_dangling = np.array([[0, 1, 1, 0], [0, 0, 1, 0], [0, 0, 0, 0], [0, 0, 1, 0]], dtype=np.int64)
 
-	T_with_dangling = T_initialization_from_AdjacencyMatrix(example_with_dangling)
-	PPR_with_dangling, iter_PPR_with_dangling = personalized_pagerank(
-		T_with_dangling, personalization=personalization_vector
-	)
+	T_with_dangling = transition_matrix_from_AdjacencyMatrix(example_with_dangling)
+	PPR_with_dangling, iter_PPR_with_dangling = personalized_pagerank(T_with_dangling, tp_vector)
 	print(
 		f"After {iter_PPR_with_dangling} iterations, got {PPR_with_dangling} "
-		f"for personalization vector {personalization_vector} with dangling node"
+		f"for teleportation vector {tp_vector} with dangling node"
 	)

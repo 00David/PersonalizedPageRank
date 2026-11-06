@@ -1,13 +1,14 @@
 import numpy as np
 import pytest
 
-from src.pagerank import T_initialization_from_AdjacencyMatrix, pagerank
+from src.core_pagerank import transition_matrix_from_AdjacencyMatrix
+from src.pagerank import pagerank
 from src.personalized_pagerank import personalized_pagerank
 
 
 def test_personalized_pagerank_with_source_vertex():
 	adjacency_matrix = np.array([[0, 1], [1, 0]], dtype=np.int64)
-	T = T_initialization_from_AdjacencyMatrix(adjacency_matrix)
+	T = transition_matrix_from_AdjacencyMatrix(adjacency_matrix)
 
 	rank, iterations = personalized_pagerank(T, 0)
 
@@ -17,7 +18,7 @@ def test_personalized_pagerank_with_source_vertex():
 
 def test_personalized_pagerank_redistributes_dangling_mass():
 	adjacency_matrix = np.array([[0, 1], [0, 0]], dtype=np.int64)
-	T = T_initialization_from_AdjacencyMatrix(adjacency_matrix)
+	T = transition_matrix_from_AdjacencyMatrix(adjacency_matrix)
 
 	rank, _ = personalized_pagerank(T, 0)
 
@@ -27,7 +28,7 @@ def test_personalized_pagerank_redistributes_dangling_mass():
 
 def test_uniform_personalization_matches_pagerank():
 	adjacency_matrix = np.array([[0, 1, 1], [0, 0, 1], [1, 0, 0]], dtype=np.int64)
-	T = T_initialization_from_AdjacencyMatrix(adjacency_matrix)
+	T = transition_matrix_from_AdjacencyMatrix(adjacency_matrix)
 	personalization = np.full(3, 1 / 3)
 
 	personalized_rank, _ = personalized_pagerank(T, personalization)
@@ -48,7 +49,7 @@ def test_uniform_personalization_matches_pagerank():
 )
 def test_personalized_pagerank_rejects_invalid_personalization(personalization):
 	adjacency_matrix = np.array([[0, 1, 0], [0, 0, 1], [1, 0, 0]], dtype=np.int64)
-	T = T_initialization_from_AdjacencyMatrix(adjacency_matrix)
+	T = transition_matrix_from_AdjacencyMatrix(adjacency_matrix)
 
 	with pytest.raises(ValueError):
 		personalized_pagerank(T, personalization)

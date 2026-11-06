@@ -1,0 +1,18 @@
+# Undirected graph: same edges as course3-directed.txt (slide 105 in the 3rd course), read as undirected
+# Vertex IDs are shifted by 1 (1..8 instead of 0..7) to test renumbering
+# Nodes: 8 Edges: 13 (the line "2 1" duplicates "1 2" once read as undirected)
+# FromNodeId	ToNodeId
+1	2
+1	3
+1	4
+2	3
+2	5
+3	7
+3	8
+4	3
+4	6
+5	1
+6	1
+7	1
+8	1
+2	1

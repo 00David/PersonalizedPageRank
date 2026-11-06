@@ -3,19 +3,41 @@
 -e .
 colorama==0.4.6 ; sys_platform == 'win32'
     # via pytest
+contourpy==1.4.0
+    # via matplotlib
+cycler==0.12.1
+    # via matplotlib
+fonttools==4.68.0
+    # via matplotlib
 iniconfig==2.3.1
     # via pytest
+kiwisolver==1.5.1
+    # via matplotlib
+matplotlib==3.11.2
+    # via personalizedpagerank
 numpy==2.5.3
     # via
+    #   contourpy
+    #   matplotlib
     #   personalizedpagerank
     #   scipy
 packaging==26.3
-    # via pytest
+    # via
+    #   matplotlib
+    #   pytest
+pillow==13.0.0
+    # via matplotlib
 pluggy==1.7.0
     # via pytest
 pygments==2.21.0
     # via pytest
+pyparsing==3.3.3
+    # via matplotlib
 pytest==9.1.1
     # via personalizedpagerank
+python-dateutil==4.0.0
+    # via matplotlib
 scipy==1.18.1
     # via personalizedpagerank
+tzdata==2026.6
+    # via python-dateutil
