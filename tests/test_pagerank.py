@@ -1,66 +1,80 @@
+from typing import Any
+
 import numpy as np
-import numpy.typing as npt
 import pytest
+from scipy.sparse import csr_array
 
-from src.common import AdjacencyMatrix
-from src.load import load_graph
-from src.pagerank import (
-	_normalize,
-	_PR_teleportation_vector,
-	transition_matrix_from_AdjacencyMatrix,
-	transition_matrix_from_CSR,
-)
-
-# same graph as the one slide 105 in the 3rd course
-course3_matrix: AdjacencyMatrix = np.array(
-	[
-		[0, 1, 1, 1, 0, 0, 0, 0],
-		[0, 0, 1, 0, 1, 0, 0, 0],
-		[0, 0, 0, 0, 0, 0, 1, 1],
-		[0, 0, 1, 0, 0, 1, 0, 0],
-		[1, 0, 0, 0, 0, 0, 0, 0],
-		[1, 0, 0, 0, 0, 0, 0, 0],
-		[1, 0, 0, 0, 0, 0, 0, 0],
-		[1, 0, 0, 0, 0, 0, 0, 0],
-	],
-	dtype=np.int64,
-)
-
-expected_course3_sparse_values = np.array(
-	[1, 1, 1, 1, 1 / 3, 1 / 3, 1 / 2, 1 / 2, 1 / 3, 1 / 2, 1 / 2, 1 / 2, 1 / 2], dtype=np.float64
-)
-expected_course3_sparse_column_index = np.array([4, 5, 6, 7, 0, 0, 1, 3, 0, 1, 3, 2, 2], dtype=np.int64)
-expected_course3_sparse_row_index = np.array([0, 4, 5, 8, 9, 10, 11, 12, 13], dtype=np.int64)
-
-
-def test_transition_matrix_from_AdjacencyMatrix():
-	sparse = transition_matrix_from_AdjacencyMatrix(course3_matrix)
-	assert sparse.data == pytest.approx(expected_course3_sparse_values)
-	assert sparse.indices == pytest.approx(expected_course3_sparse_column_index)
-	assert sparse.indptr == pytest.approx(expected_course3_sparse_row_index)
-
-
-def test_transition_matrix_from_CSR():
-	sparse = transition_matrix_from_CSR(load_graph("tests/data/course3-directed.txt"))
-	assert sparse.data == pytest.approx(expected_course3_sparse_values)
-	assert sparse.indices == pytest.approx(expected_course3_sparse_column_index)
-	assert sparse.indptr == pytest.approx(expected_course3_sparse_row_index)
+from src.core_pagerank import transition_matrix_from_AdjacencyMatrix
+from src.pagerank import _PR_teleportation_vector, pagerank
 
 
 @pytest.mark.parametrize("n", [10, 5, 1])
 def test_PR_teleportation_vector(n: int):
 	I = _PR_teleportation_vector(n)
-	assert pytest.approx(1 / n) == I  # for every 'I' value
+	assert pytest.approx(1 / n) == I  # for every value
+
+
+def test_pagerank_symmetric_graph():
+	adjacency_matrix = np.array([[0, 1], [1, 0]], dtype=np.int64)
+	T = transition_matrix_from_AdjacencyMatrix(adjacency_matrix)
+
+	ranks, iterations = pagerank(T)
+
+	assert iterations > 0
+	assert ranks == pytest.approx([0.5, 0.5])
+
+
+def test_pagerank_redistributes_dangling_mass():
+	adjacency_matrix = np.array([[0, 1], [0, 0]], dtype=np.int64)
+	T = transition_matrix_from_AdjacencyMatrix(adjacency_matrix)
+
+	ranks, _ = pagerank(T)
+
+	# Vertex 1 is dangling: its rank is teleported uniformly, so
+	# x0 = 0.15 / 2 + 0.85 * x1 / 2, with x0 + x1 = 1
+	assert ranks.sum() == pytest.approx(1.0)
+	assert ranks == pytest.approx([0.5 / 1.425, 0.925 / 1.425])
+
+
+def test_pagerank_matches_linear_system():
+	adjacency_matrix = np.array([[0, 1, 1], [0, 0, 1], [1, 0, 0]], dtype=np.int64)
+	T = transition_matrix_from_AdjacencyMatrix(adjacency_matrix)
+
+	ranks, _ = pagerank(T)
+
+	# Stationary state without dangling vertex: (Id - 0.85 * T) @ ranks = 0.15 / n
+	expected_ranks = np.linalg.solve(np.eye(3) - 0.85 * T.toarray(), np.full(3, 0.15 / 3))
+	assert ranks == pytest.approx(expected_ranks)
+
+
+def test_pagerank_stops_at_max_iterations():
+	adjacency_matrix = np.array([[0, 1, 1], [0, 0, 1], [1, 0, 0]], dtype=np.int64)
+	T = transition_matrix_from_AdjacencyMatrix(adjacency_matrix)
+
+	_, iterations = pagerank(T, epsilon=1e-300, max_iterations=5)
+
+	assert iterations == 5
 
 
 @pytest.mark.parametrize(
-	"vector, expected_normalized_vector",
+	"parameters",
 	[
-		(np.array([1.0, 2.0, 3.0]), np.array([1.0 / 6.0, 2.0 / 6.0, 3.0 / 6.0])),
-		(np.array([0.5, 14.0, 3.0]), np.array([0.5 / 17.5, 14.0 / 17.5, 3.0 / 17.5])),
-		(np.array([0.0, 14.0, 3.0]), np.array([0.0, 14.0 / 17.0, 3.0 / 17.0])),
+		{"tp_probability": 0},
+		{"tp_probability": 1.5},
+		{"epsilon": 0},
+		{"max_iterations": -1},
 	],
 )
-def test_normalize(vector: npt.NDArray[np.float64], expected_normalized_vector: npt.NDArray[np.float64]):
-	normalized_vector = _normalize(vector)
-	assert normalized_vector == pytest.approx(expected_normalized_vector)
+def test_pagerank_rejects_invalid_parameters(parameters: dict[str, Any]):
+	adjacency_matrix = np.array([[0, 1, 0], [0, 0, 1], [1, 0, 0]], dtype=np.int64)
+	T = transition_matrix_from_AdjacencyMatrix(adjacency_matrix)
+
+	with pytest.raises(ValueError):
+		pagerank(T, **parameters)
+
+
+def test_pagerank_rejects_non_square_matrix():
+	T = csr_array(np.ones((2, 3)))
+
+	with pytest.raises(ValueError):
+		pagerank(T)
