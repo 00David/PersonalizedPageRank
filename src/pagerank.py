@@ -5,7 +5,7 @@ from scipy.sparse import csr_array
 from src.common import AdjacencyMatrix, PageRankResult, csr_size
 
 
-def T_PR_initialization_from_AdjacencyMatrix(matrix: AdjacencyMatrix) -> csr_array:
+def transition_matrix_from_AdjacencyMatrix(matrix: AdjacencyMatrix) -> csr_array:
 	"""Build the transition matrix T from a dense adjacency matrix.
 
 	Parameters
@@ -40,7 +40,7 @@ def T_PR_initialization_from_AdjacencyMatrix(matrix: AdjacencyMatrix) -> csr_arr
 	return csr_array((values, column_index, row_index), shape=(n, n))
 
 
-def T_PR_initialization_from_CSR(matrix: csr_array) -> csr_array:
+def transition_matrix_from_CSR(matrix: csr_array) -> csr_array:
 	"""Build the transition matrix T from a sparse adjacency matrix.
 
 	Parameters
@@ -70,35 +70,18 @@ def T_PR_initialization_from_CSR(matrix: csr_array) -> csr_array:
 	return csr_array((values, (dst, src)), shape=(n, n))
 
 
-def _X_initialization(n: int) -> PageRankResult:
-	"""Build a uniform  pagerank vector, where every vertex has rank 1/n.
+def _PR_teleportation_vector(n: int) -> npt.NDArray[np.float64]:
+	"""Build the uniform teleportation vector, where every entry is 1/n.
 
 	Parameters
 	----------
 	n : int
-		The resulting vector length.
-
-	Returns
-	-------
-	PageRankResult
-		Rank vector of length n, with every entry equal to 1/n.
-	"""
-	uniform_proba = 1 / n
-	return np.full(n, uniform_proba)
-
-
-def _I_initialization(n: int) -> npt.NDArray[np.float64]:
-	"""Build the vector of length n, containing only "1/n".
-
-	Parameters
-	----------
-	n : int
-		The resulting vector length.
+		Number of vertices, i.e. the resulting vector length.
 
 	Returns
 	-------
 	npt.NDArray[np.float64]
-		The vector of length n, containing only "1/n".
+		Teleportation probability vector of length n, whose entries sum to 1.
 	"""
 	return np.full(n, 1 / n)
 
@@ -125,7 +108,7 @@ DEFAULT_PR_PRECISION: float = 1e-10
 DEFAULT_PR_MAX_ITERATIONS: None = None
 
 
-def pagerank(
+def old_pagerank(
 	T: csr_array,
 	tp_probability: float = DEFAULT_PR_TP_PROBABILITY,
 	epsilon: float = DEFAULT_PR_PRECISION,
@@ -136,11 +119,12 @@ def pagerank(
 	Parameters
 	----------
 	T : csr_array
-		Transition matrix of shape (n, n); CSR format.
+		Transition matrix of shape (n, n); CSR format. A zero column
+		corresponds to a dangling vertex.
 	tp_probability : float, default 0.15
 		Probability of teleporting instead of following an edge. Must be in ]0, 1].
 	epsilon : float, default 1e-10
-		Stops when the distance between two successive vectors is below epsilon.
+		Stops when the L1 distance between successive vectors is below epsilon.
 	max_iterations : int or None, default None
 		Maximum number of iterations. If None, iterate until convergence.
 
@@ -154,67 +138,107 @@ def pagerank(
 
 	n = csr_size(T)
 
-	X_previous = _X_initialization(n)
-	X = X_previous
-
-	I = _I_initialization(n)
+	tp_vector = _PR_teleportation_vector(n)
+	ranks = tp_vector.copy()
 
 	delta = np.inf  # delta >= epsilon necessarily True at first iteration
 	iterations = 0
-	remaining_iterations = np.inf if max_iterations is None else max_iterations
 
-	while delta >= epsilon and remaining_iterations > 0:
-		X_previous = X
+	while delta >= epsilon and (max_iterations is None or iterations < max_iterations):
+		previous_ranks = ranks
 
-		X = T @ X_previous * (1 - tp_probability) + tp_probability * I
-		X = _normalize(X)
+		ranks = (1.0 - tp_probability) * (T @ previous_ranks) + tp_probability * tp_vector
+		ranks = _normalize(ranks)
 
-		delta = np.linalg.norm(X - X_previous, ord=1)
+		delta = np.linalg.norm(ranks - previous_ranks, ord=1)
 		iterations += 1
-		remaining_iterations -= 1
 
-	return X, iterations
+	return ranks, iterations
 
 
 def _dangling_vertices(T: csr_array) -> npt.NDArray[np.bool_]:
-    """Return a boolean mask where True indicates a dangling vertex."""
-    n = T.shape[1]
-    has_outgoing = np.zeros(n, dtype=np.bool_)
-    has_outgoing[T.indices] = True
-    return ~has_outgoing
+	"""Return a boolean mask where True indicates a dangling vertex.
 
-def pagerank_correction(
-    T: csr_array,
-    tp_probability: float = 0.15,
-    epsilon: float = 1e-10,
-    max_iterations: int | None = None,
-    initializer: PageRankInitializer | None = None,
+	Parameters
+	----------
+	T : csr_array
+		Transition matrix of shape (n, n); CSR format. A zero column
+		corresponds to a dangling vertex.
+
+	Returns
+	-------
+	npt.NDArray[np.bool_]
+		A boolean mask where True indicates a dangling vertex.
+	"""
+	n = csr_size(T)
+	has_outgoing = np.zeros(n, dtype=np.bool_)
+	has_outgoing[T.indices] = True
+	return ~has_outgoing
+
+
+def pagerank(
+	T: csr_array,
+	tp_probability: float = DEFAULT_PR_TP_PROBABILITY,
+	epsilon: float = DEFAULT_PR_PRECISION,
+	max_iterations: int | None = DEFAULT_PR_MAX_ITERATIONS,
 ) -> tuple[PageRankResult, int]:
-	
-    n = T.shape[0]
+	"""Compute the PageRank vector by power iteration.
 
-    X = (
-        initializer.initialize().astype(np.float64)
-        if initializer is not None
-        else PageRankUniformInitializer(n).initialize()
-    )
-    I = _I_initialization(n)
-    dangling_mask = _dangling_vertices(T)
+	Parameters
+	----------
+	T : csr_array
+		Transition matrix of shape (n, n); CSR format. A zero column
+		corresponds to a dangling vertex.
+	tp_probability : float, default 0.15
+		Probability of teleporting instead of following an edge. Must be in ]0, 1].
+	epsilon : float, default 1e-10
+		Stops when the L1 distance between successive vectors is below epsilon.
+	max_iterations : int or None, default None
+		Maximum number of iterations. If None, iterate until convergence.
 
-    delta = np.inf
-    iterations = 0
+	Returns
+	-------
+	tuple[PageRankResult, int]
+		Returns the pair made of:
+			- Rank vector of length n, whose entries sum to 1.
+			- The number of pagerank iterations done.
+	"""
 
-    while delta >= epsilon and (max_iterations is None or iterations < max_iterations):
-        X_previous = X
-        dangling_mass = X_previous[dangling_mask].sum()
+	n = csr_size(T)
 
-        X = (1.0 - tp_probability) * np.asarray(T @ X_previous).ravel()
-        X += (tp_probability + (1.0 - tp_probability) * dangling_mass) * I
+	tp_vector = _PR_teleportation_vector(n)
+	ranks = tp_vector.copy()
+	dangling_mask = _dangling_vertices(T)
 
-        delta = float(np.linalg.norm(X - X_previous, ord=1))
-        iterations += 1
+	# Probability of following an edge instead of teleporting
+	following_edges_probability = 1.0 - tp_probability
 
-    return X, iterations
+	delta = np.inf  # delta >= epsilon necessarily True at first iteration
+	iterations = 0
+
+	while delta >= epsilon and (max_iterations is None or iterations < max_iterations):
+		previous_ranks = ranks
+
+		# Probability of being on a dangling vertex: T sends its rank nowhere
+		dangling_probability = previous_ranks[dangling_mask].sum()
+
+		# Probability of following an edge and being on a dangling vertex
+		redirected_dangling_probability = following_edges_probability * dangling_probability
+
+		# Ranks following the edges (dangling vertices excluded)
+		edges_ranks = following_edges_probability * (T @ previous_ranks)
+
+		# Ranks teleported along tp_vector: random teleportation + redirected dangling probability
+		teleported_ranks = (tp_probability + redirected_dangling_probability) * tp_vector
+
+		# Ranks still sum to 1, no renormalization needed
+		ranks = edges_ranks + teleported_ranks
+
+		delta = float(np.linalg.norm(ranks - previous_ranks, ord=1))
+		iterations += 1
+
+	return ranks, iterations
+
 
 if __name__ == "__main__":
 	# same graph as the one slide 105 in the 3rd course
@@ -228,26 +252,21 @@ if __name__ == "__main__":
 	# 									 [1, 0, 0, 0, 0, 0, 0, 0]], dtype=np.int64)
 
 	example: AdjacencyMatrix = np.array([[0, 1, 1, 0], [0, 0, 1, 0], [1, 0, 0, 0], [0, 0, 1, 0]], dtype=np.int64)
-	T = T_PR_initialization_from_AdjacencyMatrix(example)
+	T = transition_matrix_from_AdjacencyMatrix(example)
 	# T = T_initialization_from_graph(load_graph("data/com-dblp.ungraph.txt"))
 
-	PR, iter_PR = pagerank(T)
+	PR, iter_PR = old_pagerank(T)
 	print(f"After {iter_PR} iterations, got {PR}")
 
-	PR_correction, iter_PR_correction = pagerank_correction(T)
+	PR_correction, iter_PR_correction = pagerank(T)
 	print(f"After {iter_PR_correction} iterations, got {PR_correction} (corrected)")
 
-	example_with_dangling = np.array([
-		[0, 1, 1, 0],
-		[0, 0, 1, 0],
-		[0, 0, 0, 0],
-		[0, 0, 1, 0]
-	], dtype=np.int64)
+	example_with_dangling = np.array([[0, 1, 1, 0], [0, 0, 1, 0], [0, 0, 0, 0], [0, 0, 1, 0]], dtype=np.int64)
 
-	T_with_dangling = T_initialization_from_AdjacencyMatrix(example_with_dangling)
-	PR_with_dangling, iter_PR_with_dangling = pagerank(T_with_dangling)
+	T_with_dangling = transition_matrix_from_AdjacencyMatrix(example_with_dangling)
+	PR_with_dangling, iter_PR_with_dangling = old_pagerank(T_with_dangling)
 	print(f"After {iter_PR_with_dangling} iterations, got {PR_with_dangling} for graph with dangling nodes")
-	PR_with_dangling_correction, iter_PR_with_dangling_correction = pagerank_correction(T_with_dangling)
+	PR_with_dangling_correction, iter_PR_with_dangling_correction = pagerank(T_with_dangling)
 	print(
 		f"After {iter_PR_with_dangling_correction} iterations, got {PR_with_dangling_correction} "
 		"for graph with dangling nodes (corrected)"

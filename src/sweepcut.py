@@ -1,9 +1,9 @@
 from scipy.sparse import csr_array
 
-from src.common import PageRankResult
+from src.common import PageRankResult, Vertex
 
 
-def sweepcut(matrix: csr_array, ranks: PageRankResult) -> tuple[list[int], float]:
+def sweepcut(matrix: csr_array, ranks: PageRankResult) -> tuple[list[Vertex], float]:
 	"""Compute the sweepcut.
 
 	Parameters

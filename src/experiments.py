@@ -10,7 +10,7 @@ from src.experiments_utils.colors import generate_colors
 from src.experiments_utils.graph_analysis import compute_degrees, is_directed, plot_degree_distributions
 from src.experiments_utils.pagerank_convergence import measure_pagerank_time, plot_against_precision
 from src.load import load_graphs
-from src.pagerank import T_PR_initialization_from_CSR
+from src.pagerank import transition_matrix_from_CSR
 
 
 def run_all_experiments(input_folder: str, output_folder: str, n_runs_per_measure: int, tp_probabilities: list[float]):
@@ -88,7 +88,7 @@ PR_CONVERGENCE_PRECISIONS: list[float] = [10.0**-k for k in range(1, 13)]  # 1e-
 PR_CONVERGENCE_FILENAME: str = "pagerank_convergence.csv"
 PR_TIME_FILENAME: str = "pagerank_time-tp_{tp_probability}.png"
 PR_ITERATIONS_FILENAME: str = "pagerank_iterations-tp_{tp_probability}.png"
-PR_TIME_YLIM: tuple[float, float] = (1e-4, 10)  # Y axis range of the time plots, in seconds
+PR_TIME_YLIM: tuple[float, float] = (1e-4, 100)  # Y axis range of the time plots, in seconds
 
 
 def analyze_pagerank_convergence(
@@ -131,7 +131,7 @@ def analyze_pagerank_convergence(
 		print(f"  {name}:")
 
 		# Same transition matrix for every teleportation probability
-		T = T_PR_initialization_from_CSR(graph)
+		T = transition_matrix_from_CSR(graph)
 		for tp_probability in tp_probabilities:
 			print(f"    teleportation probability {tp_probability}:")
 			times[tp_probability][name] = []
@@ -231,6 +231,6 @@ def analyze_sweepcut_communities(
 
 
 if __name__ == "__main__":
-	analyze_degrees("data", "results")
+	# analyze_degrees("data", "results")
 
-	# analyze_pagerank_convergence("data", "results", n_runs_per_measure=1, tp_probabilities=[0.01, 0.15, 0.85])
+	analyze_pagerank_convergence("data", "results", n_runs_per_measure=1, tp_probabilities=[0.01, 0.15, 0.85])
