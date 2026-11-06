@@ -1,0 +1,55 @@
+from matplotlib.axes import Axes
+from matplotlib.figure import Figure
+
+# Colors: chart surface, ink for title / labels
+SURFACE_COLOR = "#fcfcfb"
+TEXT_PRIMARY_COLOR = "#0b0b0b"
+TEXT_SECONDARY_COLOR = "#52514e"
+
+
+def create_figure() -> tuple[Figure, Axes]:
+	"""Create an empty figure with a single plot, on the chart surface color.
+
+	Returns
+	-------
+	tuple[Figure, Axes]
+		Returns the pair made of:
+			- The figure, to save with figure.savefig(filepath).
+			- Its plot, where the data are drawn.
+	"""
+	# Figure (not pyplot): no global state, no display needed
+	figure = Figure(figsize=(8, 6), dpi=150, facecolor=SURFACE_COLOR, layout="constrained")
+	axes = figure.subplots()
+	axes.set_facecolor(SURFACE_COLOR)
+	return figure, axes
+
+
+def style_axes(axes: Axes, title: str, xlabel: str, ylabel: str, legend_marker_scale: float = 1.0):
+	"""Add the title, the axis labels and the legend of a plot, and make its grid and axes recessive.
+
+	Parameters
+	----------
+	axes : Axes
+		Plot, whose data are already drawn (each with a label, for the legend).
+	title : str
+		Title of the plot.
+	xlabel : str
+		Label of the X axis.
+	ylabel : str
+		Label of the Y axis.
+	legend_marker_scale : float, default 1.0
+		Size of the markers in the legend, relative to the plot ones (e.g. 2 for small points).
+	"""
+	axes.set_title(title, color=TEXT_PRIMARY_COLOR, loc="left", fontsize=12)
+	axes.set_xlabel(xlabel, color=TEXT_SECONDARY_COLOR)
+	axes.set_ylabel(ylabel, color=TEXT_SECONDARY_COLOR)
+	axes.legend(frameon=False, labelcolor=TEXT_PRIMARY_COLOR, markerscale=legend_marker_scale)
+
+	# Recessive grid and axes: the data stands out
+	axes.grid(True, which="major", color=TEXT_SECONDARY_COLOR, alpha=0.15, linewidth=0.6, zorder=0)
+	axes.tick_params(colors=TEXT_SECONDARY_COLOR, which="both")
+	for side in ("top", "right"):
+		axes.spines[side].set_visible(False)
+	for side in ("left", "bottom"):
+		axes.spines[side].set_color(TEXT_SECONDARY_COLOR)
+		axes.spines[side].set_alpha(0.4)

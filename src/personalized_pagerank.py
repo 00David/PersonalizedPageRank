@@ -6,11 +6,16 @@ from src.common import AdjacencyMatrix, PageRankResult, Vertex
 from src.pagerank import T_PR_initialization_from_AdjacencyMatrix, _dangling_vertices
 
 
+DEFAULT_PPR_TP_PROBABILITY: float = 0.15
+DEFAULT_PPR_EPSILON: float = 1e-9
+DEFAULT_PPR_MAX_ITERATIONS: None = None
+
+
 def personalized_pagerank(
 	T: csr_array,
 	personalization: Vertex | npt.ArrayLike,
-	tp_probability: float = 0.15,
-	epsilon: float = 1e-10,
+	tp_probability: float = DEFAULT_PPR_TP_PROBABILITY,
+	epsilon: float = DEFAULT_PPR_EPSILON,
 	max_iterations: int | None = None,
 ) -> tuple[PageRankResult, int]:
 	"""Compute the Personalized PageRank vector by power iteration.

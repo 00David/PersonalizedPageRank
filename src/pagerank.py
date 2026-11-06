@@ -120,11 +120,16 @@ def _normalize(vector: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
 	return vector / total
 
 
+DEFAULT_PR_TP_PROBABILITY: float = 0.15
+DEFAULT_PR_PRECISION: float = 1e-10
+DEFAULT_PR_MAX_ITERATIONS: None = None
+
+
 def pagerank(
 	T: csr_array,
-	tp_probability: float = 0.15,
-	epsilon: float = 1e-10,
-	max_iterations: float | None = None,
+	tp_probability: float = DEFAULT_PR_TP_PROBABILITY,
+	epsilon: float = DEFAULT_PR_PRECISION,
+	max_iterations: float | None = DEFAULT_PR_MAX_ITERATIONS,
 ) -> tuple[PageRankResult, int]:
 	"""Compute the PageRank vector by power iteration.
 
@@ -224,7 +229,7 @@ if __name__ == "__main__":
 
 	example: AdjacencyMatrix = np.array([[0, 1, 1, 0], [0, 0, 1, 0], [1, 0, 0, 0], [0, 0, 1, 0]], dtype=np.int64)
 	T = T_PR_initialization_from_AdjacencyMatrix(example)
-	# T = T_initialization_from_graph(load_graph("data/com-dblp.ungraph.txt", undirected=True))
+	# T = T_initialization_from_graph(load_graph("data/com-dblp.ungraph.txt"))
 
 	PR, iter_PR = pagerank(T)
 	print(f"After {iter_PR} iterations, got {PR}")

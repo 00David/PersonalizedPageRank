@@ -32,5 +32,5 @@ Thumbs.db
 # --- Secrets ---
 .env
 
-# --- Graphs ---
-/data/
+# --- Experiment results ---
+/results/

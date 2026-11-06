@@ -45,7 +45,7 @@ def test_T_PR_initialization_from_AdjacencyMatrix():
 
 
 def test_T_PR_initialization_from_CSR():
-	sparse = T_PR_initialization_from_CSR(load_graph("tests/data/course3_graph.txt"))
+	sparse = T_PR_initialization_from_CSR(load_graph("tests/data/course3-directed.txt"))
 	assert sparse.data == pytest.approx(expected_course3_sparse_values)
 	assert sparse.indices == pytest.approx(expected_course3_sparse_column_index)
 	assert sparse.indptr == pytest.approx(expected_course3_sparse_row_index)
