@@ -1,6 +1,6 @@
 import pytest
 
-from src.types.page_rank_initializer import PageRankUniformInitializer
+from src.models.page_rank_initializer import PageRankUniformInitializer
 
 
 @pytest.mark.parametrize(

@@ -4,8 +4,8 @@ import numpy as np
 import numpy.typing as npt
 from scipy.sparse import csr_array
 
-from src.types.common import AdjacencyMatrix, PageRankResult
-from src.types.page_rank_initializer import PageRankInitializer, PageRankUniformInitializer
+from src.models.common import AdjacencyMatrix, PageRankResult
+from src.models.page_rank_initializer import PageRankInitializer, PageRankUniformInitializer
 
 
 def T_initialization_from_AdjacencyMatrix(matrix: AdjacencyMatrix) -> csr_array:
@@ -176,6 +176,46 @@ def pagerank(
 	return X, iterations
 
 
+def _dangling_vertices(T: csr_array) -> npt.NDArray[np.bool_]:
+    """Return a boolean mask where True indicates a dangling vertex."""
+    n = T.shape[1]
+    has_outgoing = np.zeros(n, dtype=np.bool_)
+    has_outgoing[T.indices] = True
+    return ~has_outgoing
+
+def pagerank_correction(
+    T: csr_array,
+    tp_probability: float = 0.15,
+    epsilon: float = 1e-10,
+    max_iterations: int | None = None,
+    initializer: PageRankInitializer | None = None,
+) -> tuple[PageRankResult, int]:
+	
+    n = T.shape[0]
+
+    X = (
+        initializer.initialize().astype(np.float64)
+        if initializer is not None
+        else PageRankUniformInitializer(n).initialize()
+    )
+    I = _I_initialization(n)
+    dangling_mask = _dangling_vertices(T)
+
+    delta = np.inf
+    iterations = 0
+
+    while delta >= epsilon and (max_iterations is None or iterations < max_iterations):
+        X_previous = X
+        dangling_mass = X_previous[dangling_mask].sum()
+
+        X = (1.0 - tp_probability) * np.asarray(T @ X_previous).ravel()
+        X += (tp_probability + (1.0 - tp_probability) * dangling_mass) * I
+
+        delta = float(np.linalg.norm(X - X_previous, ord=1))
+        iterations += 1
+
+    return X, iterations
+
 if __name__ == "__main__":
 	# same graph as the one slide 105 in the 3rd course
 	# example: AdjacencyMatrix = np.array([[0, 1, 1, 1, 0, 0, 0, 0],
@@ -193,3 +233,22 @@ if __name__ == "__main__":
 
 	PR, iter_PR = pagerank(T)
 	print(f"After {iter_PR} iterations, got {PR}")
+
+	PR_correction, iter_PR_correction = pagerank_correction(T)
+	print(f"After {iter_PR_correction} iterations, got {PR_correction} (corrected)")
+
+	example_with_dangling = np.array([
+		[0, 1, 1, 0],
+		[0, 0, 1, 0],
+		[0, 0, 0, 0],
+		[0, 0, 1, 0]
+	], dtype=np.int64)
+
+	T_with_dangling = T_initialization_from_AdjacencyMatrix(example_with_dangling)
+	PR_with_dangling, iter_PR_with_dangling = pagerank(T_with_dangling)
+	print(f"After {iter_PR_with_dangling} iterations, got {PR_with_dangling} for graph with dangling nodes")
+	PR_with_dangling_correction, iter_PR_with_dangling_correction = pagerank_correction(T_with_dangling)
+	print(
+		f"After {iter_PR_with_dangling_correction} iterations, got {PR_with_dangling_correction} "
+		"for graph with dangling nodes (corrected)"
+	)
