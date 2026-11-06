@@ -81,8 +81,6 @@ def plot_against_precision(
 		axes.set_ylim(ylim)
 	elif not log_y:
 		axes.set_ylim(bottom=0)
-	# Precision increasing from left to right: 1e-1 on the left, 1e-12 on the right
-	axes.invert_xaxis()
 
 	style_axes(axes, title, "Precision", ylabel)
 	figure.savefig(filepath)

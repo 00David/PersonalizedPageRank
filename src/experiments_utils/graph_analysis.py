@@ -8,9 +8,6 @@ from scipy.sparse import csr_array
 from src.common import csr_size
 from src.experiments_utils.plot_style import create_figure, style_axes
 
-type GraphStats = dict[str, bool | int | float]
-"""Graph characteristics: name of the characteristic -> its value (one CSV row)."""
-
 
 def is_directed(graph: csr_array) -> bool:
 	"""Tell whether a graph is directed, i.e. whether its adjacency matrix is not symmetric.
@@ -58,50 +55,6 @@ def compute_degrees(graph: csr_array, directed: bool) -> npt.NDArray[np.int64]:
 	# whereas a loop counts twice in the degree of u
 	loops = (graph.diagonal() != 0).astype(np.int64)
 	return out_degree + loops
-
-
-def compute_graph_stats(graph: csr_array, directed: bool, degree: npt.NDArray[np.int64]) -> GraphStats:
-	"""Compute the main characteristics of a graph.
-
-	Parameters
-	----------
-	graph : csr_array
-		Adjacency matrix of shape (n, n); CSR format.
-	directed : bool
-		Whether the graph is directed (see is_directed).
-	degree : npt.NDArray[np.int64]
-		Degree of every vertex (see compute_degrees).
-
-	Returns
-	-------
-	GraphStats
-		In this order: directed, number of vertices, number of edges (arcs if directed), density,
-		min / max / mean / median of the degrees, number of vertices without any outgoing edge.
-	"""
-	n = csr_size(graph)
-	n_loops = int(np.count_nonzero(graph.diagonal()))
-
-	if directed:
-		# One arc u -> v = one stored value
-		n_edges = graph.nnz
-		max_edges = n * (n - 1)
-	else:
-		# Edge {u, v} stored twice, loop {u, u} stored once
-		n_edges = (graph.nnz + n_loops) // 2
-		max_edges = n * (n - 1) // 2
-
-	return {
-		"directed": directed,
-		"vertices": n,
-		"edges": n_edges,
-		"density": n_edges / max_edges if max_edges > 0 else 0.0,
-		"degree_min": int(degree.min()),
-		"degree_max": int(degree.max()),
-		"degree_mean": float(degree.mean()),
-		"degree_median": float(np.median(degree)),
-		# Row u of the CSR is empty <=> u has no outgoing edge
-		"vertices_without_out_edge": int(np.count_nonzero(np.diff(graph.indptr) == 0)),
-	}
 
 
 # Bounds of both axes (log scales: 0 cannot be shown, 10^0 = 1 instead)

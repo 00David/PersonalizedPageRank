@@ -7,12 +7,7 @@ import numpy.typing as npt
 from scipy.sparse import csr_array
 
 from src.experiments_utils.colors import generate_colors
-from src.experiments_utils.graph_analysis import (
-	compute_degrees,
-	compute_graph_stats,
-	is_directed,
-	plot_degree_distributions,
-)
+from src.experiments_utils.graph_analysis import compute_degrees, is_directed, plot_degree_distributions
 from src.experiments_utils.pagerank_convergence import measure_pagerank_time, plot_against_precision
 from src.load import load_graphs
 from src.pagerank import T_PR_initialization_from_CSR
@@ -27,7 +22,7 @@ def run_all_experiments(input_folder: str, output_folder: str, n_runs_per_measur
 
 	colors = generate_colors(input_matrices)
 
-	analyze_graphs(input_folder, output_folder, input_matrices, colors)
+	analyze_degrees(input_folder, output_folder, input_matrices, colors)
 
 	analyze_pagerank_convergence(
 		input_folder, output_folder, n_runs_per_measure, tp_probabilities, input_matrices, colors
@@ -40,21 +35,19 @@ def run_all_experiments(input_folder: str, output_folder: str, n_runs_per_measur
 	return
 
 
-GRAPH_STATS_FILENAME: str = "graph_stats.csv"
 DEGREES_DISTRIBUTION_SUBFOLDER: str = "degrees_distribution"
 ALL_GRAPHS_DEGREES_DISTRIBUTION_FILENAME: str = "all_graphs.png"
 
 
-def analyze_graphs(
+def analyze_degrees(
 	input_folder: str,
 	output_folder: str,
 	matrices: dict[str, csr_array] | None = None,
 	colors: dict[str, str] | None = None,
 ):
-	"""Compute the characteristics of every input graph.
+	"""Plot the degree distribution of every input graph.
 
 	Creates in output_folder:
-		- graph_stats.csv: one row per graph, see compute_graph_stats (src.experiments_utils.graph_analysis).
 		- degrees_distribution/<graph name>.png: degree distribution of each graph, log-log scales, in its color.
 		- degrees_distribution/all_graphs.png: degree distributions of all the graphs in a same figure.
 	"""
@@ -66,43 +59,26 @@ def analyze_graphs(
 		colors = generate_colors(matrices)
 
 	print()
-	print("Analyzing input graphs...")
+	print("Analyzing degree distributions...")
 
 	distribution_folder = Path(output_folder) / DEGREES_DISTRIBUTION_SUBFOLDER
 	distribution_folder.mkdir(parents=True, exist_ok=True)
 
-	# Graph name -> degree of every vertex, for the figure with all the graphs
+	# Graph name -> degree of every vertex. For the figure with all the graphs
 	degrees: dict[str, npt.NDArray[np.int64]] = {}
 
-	# One CSV row per graph: its name, then its stats
-	rows: list[dict[str, str | bool | int | float]] = []
 	for name, graph in matrices.items():
 		start = time.perf_counter()
 
 		directed = is_directed(graph)
 		degrees[name] = compute_degrees(graph, directed)
-		stats = compute_graph_stats(graph, directed, degrees[name])
-		rows.append({"graph": name, **stats})
-
 		plot_degree_distributions({name: degrees[name]}, colors, distribution_folder / f"{name}.png")
 
-		edges_name = "arcs" if directed else "edges"
-		print(
-			f"  {name}: {'directed' if directed else 'undirected'}, {stats['vertices']} vertices, "
-			f"{stats['edges']} {edges_name} ({time.perf_counter() - start:.2f}s)"
-		)
-
-	stats_filepath = Path(output_folder) / GRAPH_STATS_FILENAME
-	with stats_filepath.open("w", newline="") as file:
-		# Columns: the keys of the first row (all rows have the same keys)
-		writer = csv.DictWriter(file, fieldnames=list(rows[0]) if rows else ["graph"])
-		writer.writeheader()
-		writer.writerows(rows)
+		print(f"  {name}: {'directed' if directed else 'undirected'} ({time.perf_counter() - start:.2f}s)")
 
 	# Plot all degree distributions on the same plot
 	plot_degree_distributions(degrees, colors, distribution_folder / ALL_GRAPHS_DEGREES_DISTRIBUTION_FILENAME)
 
-	print("Saved graph stats in: " + str(stats_filepath))
 	print("Saved degree distributions in: " + str(distribution_folder))
 	print()
 	return
@@ -255,4 +231,6 @@ def analyze_sweepcut_communities(
 
 
 if __name__ == "__main__":
-	analyze_pagerank_convergence("data", "results", n_runs_per_measure=1, tp_probabilities=[0.15, 0.85])
+	analyze_degrees("data", "results")
+
+	# analyze_pagerank_convergence("data", "results", n_runs_per_measure=1, tp_probabilities=[0.01, 0.15, 0.85])
