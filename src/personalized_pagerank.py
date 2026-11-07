@@ -1,3 +1,5 @@
+from collections import deque
+
 import numpy as np
 import numpy.typing as npt
 from scipy.sparse import csr_array
@@ -5,6 +7,23 @@ from scipy.sparse import csr_array
 from src.common import AdjacencyMatrix, PageRankResult, Vertex, csr_size
 from src.core_pagerank import run_pagerank
 from src.pagerank import transition_matrix_from_AdjacencyMatrix
+
+
+def undirected_degrees(matrix: csr_array) -> npt.NDArray[np.int64]:
+	"""Compute the degree of every vertex of an undirected graph, as used by approximate_personalized_pagerank.
+
+	Parameters
+	----------
+	matrix : csr_array
+		Adjacency matrix of shape (n, n) of an undirected graph; CSR format.
+
+	Returns
+	-------
+	npt.NDArray[np.int64]
+		Vector of length n: degree of every vertex.
+	"""
+	# Each edge {u, v} is stored in both rows u and v, so the length of row u is the degree of u
+	return np.diff(matrix.indptr).astype(np.int64)
 
 
 def _PPR_teleportation_vector(n: int, v: Vertex) -> npt.NDArray[np.float64]:
@@ -84,6 +103,105 @@ def personalized_pagerank(
 			raise ValueError("teleportation vector must sum to 1")
 
 	return run_pagerank(T, tp_vector, tp_probability, epsilon, max_iterations)
+
+
+DEFAULT_PPR_CLUSTER_SIZE: int = 100
+
+
+def approximate_personalized_pagerank(
+	matrix: csr_array,
+	degrees: npt.NDArray[np.int64],
+	start: int,
+	sigma: int = DEFAULT_PPR_CLUSTER_SIZE,
+	tp_probability: float = DEFAULT_PPR_TP_PROBABILITY,
+	max_iterations: int | None = DEFAULT_PPR_MAX_ITERATIONS,
+) -> tuple[PageRankResult, npt.NDArray[np.float64], int]:
+	"""Compute the Personalized PageRank vector by approximation.
+
+	Parameters
+	----------
+	matrix : csr_array
+		Adjacency matrix of shape (n, n); CSR format.
+	degrees : npt.NDArray[np.int64]
+		Degree of every vertex of 'matrix' (see undirected_degrees).
+	start : int
+		Start vertex, being its index in the given matrix and returned vectors.
+	sigma : int, default 100
+		Desired cluster size. Must be at least 1. Gives the residual threshold per degree epsilon = 1 / (10 * sigma):
+		stops when every vertex v has residuals[v] < epsilon * degree(v).
+	tp_probability : float, default 0.15
+		Probability of teleporting instead of following an edge. Must be in ]0, 1].
+	max_iterations : int or None, default None
+		Maximum number of iterations. If None, iterate until convergence.
+
+	Returns
+	-------
+	tuple[PageRankResult, npt.NDArray[np.float64], int]
+		Returns the triple made of:
+			- Rank vector of length n, nonnegative, whose entries with residual entries sum to 1.
+			- Residual vector of length n, nonnegative.
+			- The number of personalized pagerank iterations done.
+
+	Raises
+	------
+	ValueError
+		If start is not a vertex with at least one neighbor, or if a parameter is out of its range.
+	"""
+	n = csr_size(matrix)
+	if not 0 <= start < n:
+		raise ValueError(f"start vertex must be in [0, {n}[")
+	if degrees[start] == 0:
+		# No neighbor to push to: its residual would never go below the threshold
+		raise ValueError("start vertex must have at least one neighbor")
+	if sigma < 1:
+		raise ValueError("sigma must be at least 1")
+	if not 0 < tp_probability <= 1:
+		raise ValueError("tp_probability must be in ]0, 1]")
+	if max_iterations is not None and max_iterations < 0:
+		raise ValueError("max_iterations must be non-negative")
+
+	indptr = matrix.indptr
+	indices = matrix.indices
+
+	epsilon = 1.0 / (10.0 * sigma)
+
+	ranks = np.zeros(n, dtype=np.float64)
+	residuals = _PPR_teleportation_vector(n, start)
+
+	# At start, only the given 'start' vertex might be pushed
+	to_push: deque[Vertex] = deque()
+	if residuals[start] >= epsilon * degrees[start]:
+		to_push.append(start)
+
+	iterations = 0
+	while to_push and (max_iterations is None or iterations < max_iterations):
+		# u extracted from the queue
+		u = to_push.popleft()
+
+		old_residual_u = residuals[u]
+
+		ranks[u] = ranks[u] + tp_probability * residuals[u]  # update u rank
+		residuals[u] = ((1 - tp_probability) * residuals[u]) / 2.0  # update u residual
+		# u re-enters the queue when crossing the threshold again
+		if residuals[u] >= epsilon * degrees[u]:
+			to_push.append(u)
+
+		# Each neighbor v of u receives the same share of residuals(u)
+		share = (1 - tp_probability) * old_residual_u / (2.0 * degrees[u])
+
+		# All the neighbors of u receive at once their share
+		neighbors = indices[indptr[u] : indptr[u + 1]]
+		old_residuals = residuals[neighbors]
+		residuals[neighbors] = old_residuals + share
+
+		# Neighbors enter the queue only when crossing the threshold: never twice in the queue
+		thresholds = epsilon * degrees[neighbors]
+		crossing = (old_residuals < thresholds) & (residuals[neighbors] >= thresholds)
+		to_push.extend(neighbors[crossing].tolist())
+
+		iterations += 1
+
+	return ranks, residuals, iterations
 
 
 if __name__ == "__main__":
