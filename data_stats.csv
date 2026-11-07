@@ -1,4 +1,5 @@
 graph,nodes,edges,nodes_largest_wcc,nodes_largest_wcc_fraction,edges_largest_wcc,edges_largest_wcc_fraction,nodes_largest_scc,nodes_largest_scc_fraction,edges_largest_scc,edges_largest_scc_fraction,average_clustering_coefficient,triangles,fraction_closed_triangles,diameter,effective_diameter_90
 amazon-undirected,334863,925872,334863,1.000,925872,1.000,334863,1.000,925872,1.000,0.3967,667129,0.07925,44,15
 dblp-undirected,317080,1049866,317080,1.000,1049866,1.000,317080,1.000,1049866,1.000,0.6324,2224385,0.1283,21,8
+gowalla-undirected,196591,950327,196591,1.000,950327,1.000,196591,1.000,950327,1.000,0.2367,2273138,0.007952,14,5.7
 wiki_vote-directed,7115,103689,7066,0.993,103663,1.000,1300,0.183,39456,0.381,0.1409,608389,0.04564,7,3.8
