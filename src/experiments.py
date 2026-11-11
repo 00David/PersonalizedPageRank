@@ -392,7 +392,7 @@ def analyze_sweepcut_communities(
 			conductances: list[float] = []
 			for start in starts:
 				ranks, _, _ = approximate_personalized_pagerank(graph, degrees, start, sigma, tp_probability)
-				community, conductance = sweepcut(graph, ranks)
+				community, conductance = sweepcut(graph, degrees, ranks)
 				sizes.append(len(community))
 				conductances.append(conductance)
 				rows.append(
