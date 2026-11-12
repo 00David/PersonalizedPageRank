@@ -30,7 +30,7 @@ DEFAULT_PR_MAX_ITERATIONS: None = None
 def pagerank(
 	T: csr_array,
 	tp_probability: float = DEFAULT_PR_TP_PROBABILITY,
-	epsilon: float = DEFAULT_PR_PRECISION,
+	precision: float = DEFAULT_PR_PRECISION,
 	max_iterations: int | None = DEFAULT_PR_MAX_ITERATIONS,
 ) -> tuple[PageRankResult, int]:
 	"""Compute the PageRank vector by power iteration, with a uniform teleportation vector (1/n).
@@ -42,8 +42,8 @@ def pagerank(
 		corresponds to a dangling vertex.
 	tp_probability : float, default 0.15
 		Probability of teleporting instead of following an edge. Must be in ]0, 1].
-	epsilon : float, default 1e-10
-		Stops when the L1 distance between successive vectors is below epsilon.
+	precision : float, default 1e-10
+		Stops when the L1 distance between successive vectors is below precision.
 	max_iterations : int or None, default None
 		Maximum number of iterations. If None, iterate until convergence.
 
@@ -56,7 +56,7 @@ def pagerank(
 	"""
 
 	tp_vector = _PR_teleportation_vector(csr_size(T))
-	return run_pagerank(T, tp_vector, tp_probability, epsilon, max_iterations)
+	return run_pagerank(T, tp_vector, tp_probability, precision, max_iterations)
 
 
 if __name__ == "__main__":

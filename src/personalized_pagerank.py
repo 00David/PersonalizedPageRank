@@ -9,23 +9,6 @@ from src.core_pagerank import run_pagerank
 from src.pagerank import transition_matrix_from_AdjacencyMatrix
 
 
-def undirected_degrees(matrix: csr_array) -> npt.NDArray[np.int64]:
-	"""Compute the degree of every vertex of an undirected graph, as used by approximate_personalized_pagerank.
-
-	Parameters
-	----------
-	matrix : csr_array
-		Adjacency matrix of shape (n, n) of an undirected graph; CSR format.
-
-	Returns
-	-------
-	npt.NDArray[np.int64]
-		Vector of length n: degree of every vertex.
-	"""
-	# Each edge {u, v} is stored in both rows u and v, so the length of row u is the degree of u
-	return np.diff(matrix.indptr).astype(np.int64)
-
-
 def _PPR_teleportation_vector(n: int, v: Vertex) -> npt.NDArray[np.float64]:
 	"""Build the personalized teleportation vector,
 	where only the given vertex has a probability 1.0, and other vertices have 0.0.
@@ -56,7 +39,7 @@ def personalized_pagerank(
 	T: csr_array,
 	start: Vertex | npt.ArrayLike,
 	tp_probability: float = DEFAULT_PPR_TP_PROBABILITY,
-	epsilon: float = DEFAULT_PPR_PRECISION,
+	precision: float = DEFAULT_PPR_PRECISION,
 	max_iterations: int | None = DEFAULT_PPR_MAX_ITERATIONS,
 ) -> tuple[PageRankResult, int]:
 	"""Compute the Personalized PageRank vector by power iteration, teleporting to `start`
@@ -71,8 +54,8 @@ def personalized_pagerank(
 		Start vertex index, or a non-negative teleportation probability vector of length n.
 	tp_probability : float, default 0.15
 		Probability of teleporting according to the teleportation vector. Must be in ]0, 1].
-	epsilon : float, default 1e-10
-		Stops when the L1 distance between successive vectors is below epsilon.
+	precision : float, default 1e-10
+		Stops when the L1 distance between successive vectors is below precision.
 	max_iterations : int or None, default None
 		Maximum number of iterations. If None, iterate until convergence.
 
@@ -102,17 +85,17 @@ def personalized_pagerank(
 		if not np.isclose(tp_vector.sum(), 1.0):
 			raise ValueError("teleportation vector must sum to 1")
 
-	return run_pagerank(T, tp_vector, tp_probability, epsilon, max_iterations)
+	return run_pagerank(T, tp_vector, tp_probability, precision, max_iterations)
 
 
-DEFAULT_PPR_CLUSTER_SIZE: int = 100
+DEFAULT_APPROX_PPR_PRECISION: float = 1e-3
 
 
-def approximate_personalized_pagerank(
+def personalized_pagerank_push(
 	matrix: csr_array,
 	degrees: npt.NDArray[np.int64],
 	start: int,
-	sigma: int = DEFAULT_PPR_CLUSTER_SIZE,
+	precision: float = DEFAULT_APPROX_PPR_PRECISION,
 	tp_probability: float = DEFAULT_PPR_TP_PROBABILITY,
 	max_iterations: int | None = DEFAULT_PPR_MAX_ITERATIONS,
 ) -> tuple[PageRankResult, npt.NDArray[np.float64], int]:
@@ -123,12 +106,12 @@ def approximate_personalized_pagerank(
 	matrix : csr_array
 		Adjacency matrix of shape (n, n); CSR format.
 	degrees : npt.NDArray[np.int64]
-		Degree of every vertex of 'matrix' (see undirected_degrees).
+		Degree of every vertex of 'matrix' (see compute_degrees, undirected).
 	start : int
 		Start vertex, being its index in the given matrix and returned vectors.
-	sigma : int, default 100
-		Desired cluster size. Must be at least 1. Gives the residual threshold per degree epsilon = 1 / (10 * sigma):
-		stops when every vertex v has residuals[v] < epsilon * degree(v).
+	precision : float, default 1e-3
+		Residual threshold per degree, strictly positive: stops when every vertex v has
+		residuals[v] < precision * degree(v).
 	tp_probability : float, default 0.15
 		Probability of teleporting instead of following an edge. Must be in ]0, 1].
 	max_iterations : int or None, default None
@@ -153,8 +136,8 @@ def approximate_personalized_pagerank(
 	if degrees[start] == 0:
 		# No neighbor to push to: its residual would never go below the threshold
 		raise ValueError("start vertex must have at least one neighbor")
-	if sigma < 1:
-		raise ValueError("sigma must be at least 1")
+	if precision <= 0:
+		raise ValueError("precision must be strictly positive")
 	if not 0 < tp_probability <= 1:
 		raise ValueError("tp_probability must be in ]0, 1]")
 	if max_iterations is not None and max_iterations < 0:
@@ -163,14 +146,12 @@ def approximate_personalized_pagerank(
 	indptr = matrix.indptr
 	indices = matrix.indices
 
-	epsilon = 1.0 / (10.0 * sigma)
-
 	ranks = np.zeros(n, dtype=np.float64)
 	residuals = _PPR_teleportation_vector(n, start)
 
 	# At start, only the given 'start' vertex might be pushed
 	to_push: deque[Vertex] = deque()
-	if residuals[start] >= epsilon * degrees[start]:
+	if residuals[start] >= precision * degrees[start]:
 		to_push.append(start)
 
 	iterations = 0
@@ -183,7 +164,7 @@ def approximate_personalized_pagerank(
 		ranks[u] = ranks[u] + tp_probability * residuals[u]  # update u rank
 		residuals[u] = ((1 - tp_probability) * residuals[u]) / 2.0  # update u residual
 		# u re-enters the queue when crossing the threshold again
-		if residuals[u] >= epsilon * degrees[u]:
+		if residuals[u] >= precision * degrees[u]:
 			to_push.append(u)
 
 		# Each neighbor v of u receives the same share of residuals(u)
@@ -194,8 +175,8 @@ def approximate_personalized_pagerank(
 		old_residuals = residuals[neighbors]
 		residuals[neighbors] = old_residuals + share
 
-		# Neighbors enter the queue only when crossing the threshold: never twice in the queue
-		thresholds = epsilon * degrees[neighbors]
+		# Neighbors enter the queue only when crossing the threshold
+		thresholds = precision * degrees[neighbors]
 		crossing = (old_residuals < thresholds) & (residuals[neighbors] >= thresholds)
 		to_push.extend(neighbors[crossing].tolist())
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Set up the Python virtual environment, then run every experiment (main_experiments.py).
 #
-# Usage: ./run_experiments.sh [input_folder] [options of main_experiments.py]
-#   With no argument, runs on the 'data' folder with the default options.
-#   Example: ./run_experiments.sh data --tp-probabilities 0.01 0.15 --sigmas 10 100 1000
+# Usage: ./run_experiments.sh [input_file] [options of main_experiments.py]
+#   With no argument, runs on 'data/dblp-undirected.txt' with the default options.
+#   Example: ./run_experiments.sh data/dblp-undirected.txt --tp-probability 0.1 --n-runs-per-measure 5
 #
 # With uv installed: environment managed by uv (uv.lock). Otherwise: .venv created with venv and pip
 # (requirements.txt), which needs Python >= 3.14.
@@ -14,13 +14,13 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 if [[ $# -eq 0 ]]; then
-	set -- data
+	set -- data/dblp-undirected.txt
 fi
 
 if command -v uv > /dev/null; then
 	echo "Setting up the environment with uv..."
 	uv sync
-	uv run main_experiments.py "$@"
+	uv run main.py "$@"
 	exit
 fi
 
@@ -47,4 +47,4 @@ fi
 .venv/bin/python -m pip --version > /dev/null 2>&1 || .venv/bin/python -m ensurepip --upgrade
 .venv/bin/python -m pip install --quiet -r requirements.txt
 
-.venv/bin/python main_experiments.py "$@"
+.venv/bin/python main.py "$@"

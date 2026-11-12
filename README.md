@@ -1,158 +1,135 @@
-# Personalized PageRank and local communities
+# Projet AAGA : Personalized PageRank et communautés locales
 
-PageRank (power iteration), approximate Personalized PageRank (push, Andersen–Chung–Lang) and sweepcut,
-with experiments on SNAP graphs.
+**Abdullah AL MAMUN**  
+**Yahya MUDALLAL**  
+**David VADIMON**
 
 ## Installation
 
-Requires Python >= 3.14, possibly using [uv](https://docs.astral.sh/uv/).
+Nécessite Python >= 3.14, éventuellement avec [uv](https://docs.astral.sh/uv/).
 
 ```bash
-# With uv
+# Avec uv
 uv sync
 
-# Without uv
+# Sans uv
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Without uv, the commands below expect this virtual environment to be activated (`source .venv/bin/activate`).
-`run_experiments.sh` does the whole setup by itself.
+## Lancer les expériences
 
-## Commands
+Les commandes se lancent depuis la racine du projet. `python main.py --help` affiche les options et leurs
+valeurs par défaut.
 
-Run from the project root. Every command has a `--help`, which shows the default values.
-
-### Every experiment, with the environment set up
+### Avec le script, environnement compris
 
 ```bash
-./run_experiments.sh [input_folder] [options of main_experiments.py]
+./run_experiments.sh [input_file] [options de main.py]
 ```
 
-Sets up the virtual environment, then runs `main_experiments.py` (see below) with the given arguments; with no
-argument, on the `data` folder with the default options.
+Installe l'environnement virtuel, puis lance `main.py` (voir ci-dessous) avec les arguments donnés.  
+Si pas d'arguments, lance sur `data/dblp-undirected.txt` avec les options par défaut.
 
-- With uv installed: `uv sync`, then `uv run`.
-- Otherwise: creates `.venv` with `venv` (needs Python >= 3.14 as `python3.14`, `python3` or `python`) and installs
-  `requirements.txt` with pip.
-
-Example:
+Exemple :
 
 ```bash
-./run_experiments.sh data --tp-probabilities 0.15 0.85 --sigmas 10 100
+./run_experiments.sh data/dblp-undirected.txt -n 5 -t 0.1
 ```
 
-### Every experiment on a folder of graphs
+Pour obtenir les mêmes mesures que dans notre rapport (résultats mis par défaut dans le répertoire `results`):
+```bash
+./run_experiments.sh data/dblp-undirected.txt \
+	--n-runs-per-measure 10 \
+	--tp-probability 0.1 \
+	--convergence-finest-precision 1e-10 \
+	--push-finest-precision 1e-4 \
+	--local-communities-finest-precision 1e-6
+```
+
+### Directement avec `main.py`
 
 ```bash
-# With uv
-uv run main_experiments.py <input_folder> [--output-folder results] [--n-runs-per-measure 1]
-	[--tp-probabilities 0.15 ...] [--sigmas 100 ...]
+# Avec uv
+uv run main.py <input_file> [-o results] [-n 1] [-t 0.1] [-c 1e-10] [-p 1e-4] [-l 1e-6]
 
-# Without uv
-python main_experiments.py <input_folder> [--output-folder results] [--n-runs-per-measure 1]
-	[--tp-probabilities 0.15 ...] [--sigmas 100 ...]
+# Sans uv
+python main.py <input_file> [-o results] [-n 1] [-t 0.1] [-c 1e-10] [-p 1e-4] [-l 1e-6]
 ```
 
-| Option | Default | Meaning |
+| Option | Défaut | Signification |
 |---|---|---|
-| `input_folder` | (required) | Folder of the graph files; every `.txt` file is a graph |
-| `--output-folder` | `results` | Folder of the outputs |
-| `--n-runs-per-measure` | `1` | Runs averaged for each time measure |
-| `--tp-probabilities` | `0.15` | Teleportation probabilities, each in ]0, 1] |
-| `--sigmas` | `100` | Desired cluster sizes of the Personalized PageRank, each >= 1 |
+| `input_file` | (obligatoire) | Fichier du graphe, dirigé ou non dirigé (voir Fichiers de graphes) |
+| `-o`, `--output-folder` | `results` | Dossier des résultats |
+| `-n`, `--n-runs-per-measure` | `1` | Nombre d'exécutions moyennées pour chaque mesure de temps depuis une seule source (PageRank, Personalized PageRank par itération ou par push) |
+| `-t`, `--tp-probability` | `0.1` | Probabilité de téléportation, dans ]0, 1] |
+| `-c`, `--convergence-finest-precision` | `1e-10` | Précision la plus fine de l'étude de convergence du PageRank et du Personalized PageRank par itération : une puissance de 10, au plus 0,1 |
+| `-p`, `--push-finest-precision` | `1e-4` | Précision la plus fine de l'étude de convergence du Personalized PageRank par push : une puissance de 10, au plus 0,1 |
+| `-l`, `--local-communities-finest-precision` | `1e-6` | Précision la plus fine de l'étude des communautés locales : une puissance de 10, au plus 0,1 |
 
-Example:
+Chaque étude utilise les précisions 1e-1, 1e-2, ... jusqu'à sa précision la plus fine.
 
-```bash
-# With uv
-uv run main_experiments.py data --tp-probabilities 0.15 0.85 --sigmas 10 100
-
-# Without uv
-python main_experiments.py data --tp-probabilities 0.15 0.85 --sigmas 10 100
-```
-
-Creates in the output folder:
-
-- `degrees_distribution/`: degree distribution of each graph, and of all graphs together.
-- `pagerank_convergence.csv`, `pagerank_time-tp_<p>.png`, `pagerank_iterations-tp_<p>.png`: PageRank time and
-  iterations against the precision.
-- `personalized_pagerank_convergence.csv`, `personalized_pagerank_time-tp_<p>.png`,
-  `personalized_pagerank_iterations-tp_<p>.png`: approximate Personalized PageRank time and pushes against sigma,
-  averaged over 1000 random start vertices.
-- `sweepcut_communities.csv`, `sweepcut_communities/<graph>-sigma_<sigma>.png`: conductance against size of the
-  communities found by sweepcut from the same start vertices (teleportation probability 0.01).
-
-### Global PageRank of a graph
+Exemple :
 
 ```bash
-# With uv
-uv run main_pagerank.py <graph_file> [--tp-probability 0.15] [--epsilon 1e-10] [--max-iterations N] [--top 10]
+# Avec uv
+uv run main.py data/dblp-undirected.txt -t 0.1 -n 5 -c 1e-8
 
-# Without uv
-python main_pagerank.py <graph_file> [--tp-probability 0.15] [--epsilon 1e-10] [--max-iterations N] [--top 10]
+# Sans uv
+python main.py data/dblp-undirected.txt -t 0.1 -n 5 -c 1e-8
 ```
 
-Prints the number of iterations, the computation time and the `--top` best ranked vertices.
+### Résultats produits
 
-Example:
+Dans le dossier des résultats, un sous-dossier par étude :
 
-```bash
-# With uv
-uv run main_pagerank.py data/dblp-undirected.txt --tp-probability 0.15 --top 5
+- `degrees/degree_distribution.png` : distribution des degrés du graphe.
+- `convergence/` (`convergence.csv`, `convergence_time.png`, `convergence_iterations.png`) : temps de calcul et
+  nombre d'itérations en fonction de la précision, pour le PageRank et pour le Personalized PageRank (power iteration) depuis 4 sources : les sommets de degré maximal, du 3e quartile, médian et du 1er quartile.
+- `push_convergence/` (`push_convergence.csv`, `push_time.png`, `push_iterations.png`) : temps de calcul et nombre
+  de pushes du Personalized PageRank par push en fonction de la précision, en moyenne sur 1000 sources tirées au
+  hasard (une exécution chacune), et depuis les 4 mêmes sources.
+- `local_communities/` : communauté locale trouvée par sweepcut sur le Personalized PageRank par push, depuis les 4
+  mêmes sources :
+  - `local_communities.csv` : nombre de pushes, taille du support, masse résiduelle, taille et conductance de la
+    communauté, pour chaque (source, précision) ;
+  - `local_communities_sizes.png` : tailles de la communauté et du support du PPR en fonction de la précision ;
+  - `local_communities_distance.png` : un sous-graphique par source, masse du PPR à chaque distance de la source,
+    dans et hors de la communauté, à la précision la plus fine ;
+  - `local_communities_community-<position>.png` : pour chaque source, dessin de la communauté et de ses voisins, à côté de son sous-graphique de `local_communities_distance.png`. Non produit si la communauté est vide ou s'il y a plus de 500 sommets à dessiner.
 
-# Without uv
-python main_pagerank.py data/dblp-undirected.txt --tp-probability 0.15 --top 5
-```
+**Les études de la convergence du PPR par push et des communautés locales nécessitent un graphe non dirigé** : elles sont sautées si le graphe est dirigé.
 
-### Personalized PageRank and community of a vertex
+Les textes des figures sont en anglais.
 
-```bash
-# With uv
-uv run main_personalized_pagerank.py <graph_file> <start> [--sigma 100] [--tp-probability 0.15]
-	[--max-iterations N] [--top 10]
+## Fichiers de graphes
 
-# Without uv
-python main_personalized_pagerank.py <graph_file> <start> [--sigma 100] [--tp-probability 0.15]
-	[--max-iterations N] [--top 10]
-```
+Listes d'arêtes SNAP (`.txt`) : une arête `u v` par ligne, les lignes commençant par `#` sont ignorées.
 
-Computes the approximate Personalized PageRank from the vertex `start` (index in `[0, n[`, with at least one
-neighbor), then the community of `start` by sweepcut over its ranks. Prints the number of pushes, the best ranked
-vertices, and the size and conductance of the community.
+- Un fichier dont la première ligne est `# Undirected graph ...` est chargé comme non dirigé (chaque arête est ajoutée
+  dans les deux sens). Sinon, il est chargé comme dirigé.
+- Les sommets sont renumérotés dans `[0, n[` au chargement : les numéros de sommets des résultats sont ces indices,
+  pas les identifiants SNAP.
 
-Example:
+Graphes fournis dans `data/` :
 
-```bash
-# With uv
-uv run main_personalized_pagerank.py data/dblp-undirected.txt 42 --sigma 100
+| Fichier | Graphe |
+|---|---|
+| `dblp-undirected.txt` | DBLP, co-auteurs (non dirigé) : graphe par défaut des expériences |
+| `amazon-undirected.txt` | Amazon, co-achats de produits (non dirigé) |
+| `gowalla-undirected.txt` | Gowalla, amitiés d'un réseau social de géolocalisation (non dirigé) |
+| `wiki_vote-directed.txt` | Wikipédia, votes pour l'élection des administrateurs (dirigé) |
 
-# Without uv
-python main_personalized_pagerank.py data/dblp-undirected.txt 42 --sigma 100
-```
+`data_stats.csv` donne les statistiques SNAP de ces graphes (nombres de sommets et d'arêtes, composantes connexes,
+coefficient de clustering, diamètre, etc.).
 
-## Graph files
+## Organisation du code
 
-SNAP edge lists (`.txt`): one edge `u v` per line, lines starting with `#` are ignored.
-
-- A file whose first line is `# Undirected graph ...` is loaded as undirected (each edge added in both directions).
-  Otherwise, it is loaded as directed.
-- Vertices are renumbered in `[0, n[` at loading: the vertices given to and printed by the commands are these
-  indices, not the SNAP ids.
-
-The approximate Personalized PageRank, its experiments and the sweepcut expect undirected graphs.
-
-## Development
-
-```bash
-# With uv
-uv run pytest                                                  # tests
-uv run ruff format . && uv run ruff check .                    # formatting and lint
-uvx pyright --pythonpath .venv/bin/python src tests main_*.py  # type checking
-
-# Without uv (ruff and pyright are not in requirements.txt: pip install ruff pyright)
-python -m pytest                                               # tests
-ruff format . && ruff check .                                  # formatting and lint
-pyright --pythonpath .venv/bin/python src tests main_*.py      # type checking
-```
+- `main.py` : programme lançant toutes les expériences.
+- `src/` : chargement des graphes (`load.py`), PageRank (`core_pagerank.py`, `pagerank.py`), Personalized PageRank
+  par itération et par push (`personalized_pagerank.py`), sweepcut (`sweepcut.py`), fonctions communes
+  (`common.py`).
+- `src/experiments.py` : les études (distribution des degrés, convergence, push, communautés locales).
+- `src/experiments_utils/` : mesures et figures des études.
+- `tests/` : tests unitaires.

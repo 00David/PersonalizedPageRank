@@ -24,7 +24,7 @@ def sweep_profile(
 		Adjacency matrix of shape (n, n) of an undirected graph; CSR format. A loop {v, v} is allowed: stored once,
 		it counts once in the degree of v and is never cut.
 	degrees : npt.NDArray[np.int64]
-		Degree of every vertex of 'matrix' (see undirected_degrees): its number of stored neighbors.
+		Degree of every vertex of 'matrix' (see compute_degrees, undirected): its number of stored neighbors.
 	ranks : PageRankResult
 		Non-negative vector of length n, e.g. an (approximate) Personalized PageRank vector.
 
@@ -94,7 +94,7 @@ def sweepcut(matrix: csr_array, degrees: npt.NDArray[np.int64], ranks: PageRankR
 	matrix : csr_array
 		Adjacency matrix of shape (n, n) of an undirected graph; CSR format.
 	degrees : npt.NDArray[np.int64]
-		Degree of every vertex of 'matrix' (see undirected_degrees).
+		Degree of every vertex of 'matrix' (see compute_degrees, undirected).
 	ranks : PageRankResult
 		Non-negative vector of length n, e.g. an (approximate) Personalized PageRank vector.
 

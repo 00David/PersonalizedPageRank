@@ -1,3 +1,5 @@
+from typing import Literal
+
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 
@@ -5,6 +7,17 @@ from matplotlib.figure import Figure
 SURFACE_COLOR = "#fcfcfb"
 TEXT_PRIMARY_COLOR = "#0b0b0b"
 TEXT_SECONDARY_COLOR = "#52514e"
+
+# Fixed color of each curve, the same in every figure: the start vertices (keys: their position, see
+# _start_vertices_by_degree in src/experiments.py) and the reference curves (PageRank, mean over random start vertices)
+CURVE_COLORS: dict[str, str] = {
+	"PageRank": TEXT_SECONDARY_COLOR,
+	"random start vertices": TEXT_SECONDARY_COLOR,
+	"max degree": "#1f77b4",  # blue
+	"3rd quartile degree": "#ff7f0e",  # orange
+	"median degree": "#2ca02c",  # green
+	"1st quartile degree": "#d62728",  # red
+}
 
 
 def create_figure() -> tuple[Figure, Axes]:
@@ -24,29 +37,42 @@ def create_figure() -> tuple[Figure, Axes]:
 	return figure, axes
 
 
-def style_axes(axes: Axes, title: str, xlabel: str, ylabel: str, legend_marker_scale: float = 1.0):
-	"""Add the title, the axis labels and the legend of a plot, and make its grid and axes recessive.
+def style_axes(
+	axes: Axes,
+	title: str,
+	xlabel: str,
+	ylabel: str,
+	title_fontsize: float = 12,
+	grid_axis: Literal["x", "y", "both"] = "both",
+):
+	"""Add the title, the axis labels and the legend (if some data have a label) of a plot, and make its grid and axes
+	recessive.
 
 	Parameters
 	----------
 	axes : Axes
-		Plot, whose data are already drawn (each with a label, for the legend).
+		Plot, whose data are already drawn (with a label, to appear in the legend).
 	title : str
 		Title of the plot.
 	xlabel : str
 		Label of the X axis.
 	ylabel : str
 		Label of the Y axis.
-	legend_marker_scale : float, default 1.0
-		Size of the markers in the legend, relative to the plot ones (e.g. 2 for small points).
+	title_fontsize : float, default 12
+		Font size of the title, e.g. smaller for the subplots of a figure.
+	grid_axis : {"x", "y", "both"}, default "both"
+		Axes whose grid lines are drawn, e.g. "y" only for bars.
 	"""
-	axes.set_title(title, color=TEXT_PRIMARY_COLOR, loc="left", fontsize=12)
+	axes.set_facecolor(SURFACE_COLOR)
+	axes.set_title(title, color=TEXT_PRIMARY_COLOR, loc="left", fontsize=title_fontsize)
 	axes.set_xlabel(xlabel, color=TEXT_SECONDARY_COLOR)
 	axes.set_ylabel(ylabel, color=TEXT_SECONDARY_COLOR)
-	axes.legend(frameon=False, labelcolor=TEXT_PRIMARY_COLOR, markerscale=legend_marker_scale)
+	# No legend for unlabeled data, e.g. a single series named in the title
+	if axes.get_legend_handles_labels()[0]:
+		axes.legend(frameon=False, labelcolor=TEXT_PRIMARY_COLOR)
 
 	# Recessive grid and axes: the data stands out
-	axes.grid(True, which="major", color=TEXT_SECONDARY_COLOR, alpha=0.15, linewidth=0.6, zorder=0)
+	axes.grid(True, axis=grid_axis, which="major", color=TEXT_SECONDARY_COLOR, alpha=0.15, linewidth=0.6, zorder=0)
 	axes.tick_params(colors=TEXT_SECONDARY_COLOR, which="both")
 	for side in ("top", "right"):
 		axes.spines[side].set_visible(False)

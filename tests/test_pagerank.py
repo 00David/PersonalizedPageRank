@@ -51,7 +51,7 @@ def test_pagerank_stops_at_max_iterations():
 	adjacency_matrix = np.array([[0, 1, 1], [0, 0, 1], [1, 0, 0]], dtype=np.int64)
 	T = transition_matrix_from_AdjacencyMatrix(adjacency_matrix)
 
-	_, iterations = pagerank(T, epsilon=1e-300, max_iterations=5)
+	_, iterations = pagerank(T, precision=1e-300, max_iterations=5)
 
 	assert iterations == 5
 
@@ -61,7 +61,7 @@ def test_pagerank_stops_at_max_iterations():
 	[
 		{"tp_probability": 0},
 		{"tp_probability": 1.5},
-		{"epsilon": 0},
+		{"precision": 0},
 		{"max_iterations": -1},
 	],
 )
