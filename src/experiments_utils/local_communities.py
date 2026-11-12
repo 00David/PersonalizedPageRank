@@ -123,7 +123,7 @@ class LocalCommunity:
 		conductance = "undefined" if np.isnan(self.conductance) else f"{self.conductance:.3f}"
 		return (
 			f"{self.label}\n|support| = {np.count_nonzero(self.ranks)}, |S| = {len(self.community)}, "
-			f"φ = {conductance}, residual mass: {format_percent(self.residual_mass)}"
+			f"φ(S) = {conductance}, residual mass: {format_percent(self.residual_mass)}"
 		)
 
 
