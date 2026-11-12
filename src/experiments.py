@@ -6,9 +6,9 @@ import numpy as np
 import numpy.typing as npt
 from scipy.sparse import csr_array
 
-from src.common import precisions_up_to
+from src.common import compute_degrees, is_directed, precisions_up_to
 from src.core_pagerank import transition_matrix_from_CSR
-from src.experiments_utils.graph_analysis import compute_degrees, is_directed, plot_degree_distribution
+from src.experiments_utils.degrees_analysis import plot_degree_distribution
 from src.experiments_utils.local_communities import (
 	LocalCommunity,
 	mass_by_distance,
@@ -22,8 +22,9 @@ from src.experiments_utils.pagerank_convergence import (
 	plot_against_precision,
 	sample_start_vertices,
 )
+from src.experiments_utils.plot_style import CURVE_COLORS
 from src.load import load_graph
-from src.personalized_pagerank import personalized_pagerank_push, undirected_degrees
+from src.personalized_pagerank import personalized_pagerank_push
 from src.sweepcut import sweepcut
 
 # Default finest precision of each experiment
@@ -199,8 +200,12 @@ def analyze_convergence(
 
 	# Curve label -> start vertex (None: PageRank)
 	curves: dict[str, int | None] = {"PageRank": None}
+	# Curve label -> its color
+	colors: dict[str, str] = {"PageRank": CURVE_COLORS["PageRank"]}
 	for position_name, vertex in _start_vertices_by_degree(degrees).items():
-		curves[f"PPR from vertex having degree {degrees[vertex]} ({position_name})"] = vertex
+		label = f"PPR from vertex having degree {degrees[vertex]} ({position_name})"
+		curves[label] = vertex
+		colors[label] = CURVE_COLORS[position_name]
 
 	# Curve label -> its mean time / number of iterations for each precision, for the plots
 	times: dict[str, list[float]] = {}
@@ -258,6 +263,7 @@ def analyze_convergence(
 	plot_against_precision(
 		precisions,
 		times,
+		colors,
 		f"PR and PPR computation time {title_end}",
 		"Computation time (s)",
 		log_y=True,
@@ -268,6 +274,7 @@ def analyze_convergence(
 	plot_against_precision(
 		precisions,
 		iterations_counts,
+		colors,
 		f"PR and PPR number of iterations {title_end}",
 		"Number of iterations",
 		log_y=False,
@@ -332,11 +339,14 @@ def analyze_personalized_pagerank_convergence_push(
 	start = time.perf_counter()
 
 	# Curve label -> its start vertices and number of runs per start vertex
-	curves: dict[str, tuple[list[int], int]] = {
-		f"Mean over {len(start_vertices)} random start vertices": (start_vertices, 1)
-	}
+	mean_label = f"Mean over {len(start_vertices)} random start vertices"
+	curves: dict[str, tuple[list[int], int]] = {mean_label: (start_vertices, 1)}
+	# Curve label -> its color
+	colors: dict[str, str] = {mean_label: CURVE_COLORS["random start vertices"]}
 	for position, vertex in _start_vertices_by_degree(degrees).items():
-		curves[f"PPR from vertex having degree {degrees[vertex]} ({position})"] = ([vertex], n_runs_per_measure)
+		label = f"PPR from vertex having degree {degrees[vertex]} ({position})"
+		curves[label] = ([vertex], n_runs_per_measure)
+		colors[label] = CURVE_COLORS[position]
 
 	# Curve label -> its mean time / number of iterations for each precision, for the plots
 	times: dict[str, list[float]] = {}
@@ -381,6 +391,7 @@ def analyze_personalized_pagerank_convergence_push(
 	plot_against_precision(
 		precisions,
 		times,
+		colors,
 		f"Approximate PPR computation time {title_end}",
 		"Computation time (s)",
 		log_y=True,
@@ -391,6 +402,7 @@ def analyze_personalized_pagerank_convergence_push(
 	plot_against_precision(
 		precisions,
 		iterations_counts,
+		colors,
 		f"Approximate PPR number of iterations {title_end}",
 		"Number of iterations (pushes)",
 		log_y=True,
@@ -454,9 +466,6 @@ def analyze_local_communities(
 
 	start = time.perf_counter()
 
-	# Degrees used by the push: number of neighbors (length of the CSR rows)
-	push_degrees = undirected_degrees(graph)
-
 	# Start vertex label -> its support / community size for each precision
 	support_sizes: dict[str, list[int]] = {}
 	community_sizes: dict[str, list[int]] = {}
@@ -464,18 +473,17 @@ def analyze_local_communities(
 	local_communities: dict[str, LocalCommunity] = {}
 
 	csv_rows: list[dict[str, str | int | float]] = []
-	for index, (position, vertex) in enumerate(_start_vertices_by_degree(degrees).items()):
+	for position, vertex in _start_vertices_by_degree(degrees).items():
 		label = f"Vertex having degree {degrees[vertex]} ({position})"
 		print(f"  {label}:")
 
 		support_sizes[label] = []
 		community_sizes[label] = []
 		for precision in precisions:
-			ranks, residuals, pushes = personalized_pagerank_push(
-				graph, push_degrees, vertex, precision, tp_probability
-			)
+			ranks, residuals, pushes = personalized_pagerank_push(graph, degrees, vertex, precision, tp_probability)
 			support = ranks > 0
-			community, conductance = sweepcut(graph, ranks)
+			# Empty support (start vertex never pushed: 1 < precision * its degree): no sweep set, undefined conductance
+			community, conductance = sweepcut(graph, degrees, ranks) if support.any() else ([], float("nan"))
 
 			support_sizes[label].append(int(support.sum()))
 			community_sizes[label].append(len(community))
@@ -503,7 +511,7 @@ def analyze_local_communities(
 				mass_in_community, mass_outside_community = mass_by_distance(graph, ranks, vertex, community)
 				local_communities[position] = LocalCommunity(
 					label=label,
-					color=f"C{index}",  # same color as in the sizes figure
+					color=CURVE_COLORS[position],
 					start=vertex,
 					ranks=ranks,
 					residual_mass=float(residuals.sum()),
@@ -528,6 +536,7 @@ def analyze_local_communities(
 		precisions,
 		support_sizes,
 		community_sizes,
+		{local_community.label: local_community.color for local_community in local_communities.values()},
 		f"Local community and PPR support sizes ({parameters})",
 		sizes_filepath,
 	)
@@ -567,6 +576,6 @@ if __name__ == "__main__":
 	# analyze_degrees("data/dblp-undirected.txt", "results")
 	# analyze_convergence("data/dblp-undirected.txt", "results", 10, 0.1)
 	# analyze_personalized_pagerank_convergence_push("data/dblp-undirected.txt", "results", 10, 0.1)
-	analyze_local_communities("data/dblp-undirected.txt", "results", 0.1)
+	# analyze_local_communities("data/dblp-undirected.txt", "results", 0.1)
 
-	# run_all_experiments("data/dblp-undirected.txt", "results", 10, 0.1)
+	run_all_experiments("data/dblp-undirected.txt", "results", 10, 0.1)

@@ -35,7 +35,17 @@ Si pas d'arguments, lance sur `data/dblp-undirected.txt` avec les options par d�
 Exemple :
 
 ```bash
-./run_experiments.sh data/dblp-undirected.txt -t 0.1 -n 5
+./run_experiments.sh data/dblp-undirected.txt -n 5 -t 0.1
+```
+
+Pour obtenir les mêmes mesures que dans notre rapport (résultats mis par défaut dans le répertoire `results`):
+```bash
+./run_experiments.sh data/dblp-undirected.txt \
+	--n-runs-per-measure 10 \
+	--tp-probability 0.1 \
+	--convergence-finest-precision 1e-10 \
+	--push-finest-precision 1e-4 \
+	--local-communities-finest-precision 1e-6
 ```
 
 ### Directement avec `main.py`
@@ -89,7 +99,7 @@ Dans le dossier des résultats, un sous-dossier par étude :
     dans et hors de la communauté, à la précision la plus fine ;
   - `local_communities_community-<position>.png` : pour chaque source, dessin de la communauté et de ses voisins, à côté de son sous-graphique de `local_communities_distance.png`. Non produit si la communauté est vide ou s'il y a plus de 500 sommets à dessiner.
 
-Les deux études utilisant le push nécessitent un graphe non dirigé : elles sont sautées si le graphe est dirigé.
+**Les études de la convergence du PPR par push et des communautés locales nécessitent un graphe non dirigé** : elles sont sautées si le graphe est dirigé.
 
 Les textes des figures sont en anglais.
 

@@ -2,7 +2,8 @@ import numpy as np
 import pytest
 from scipy.sparse import csr_array
 
-from src.common import csr_size, precisions_up_to
+from src.common import compute_degrees, csr_size, is_directed, precisions_up_to
+from src.load import load_graph
 
 
 @pytest.mark.parametrize(
@@ -50,3 +51,38 @@ def test_precisions_up_to_ends_exactly_at_finest_precision():
 def test_precisions_up_to_rejects_invalid_finest_precision(finest_precision: float):
 	with pytest.raises(ValueError):
 		precisions_up_to(finest_precision)
+
+
+@pytest.mark.parametrize(
+	"filename, directed",
+	[
+		("course3-directed.txt", True),  # in + out degrees
+		("course3-undirected.txt", False),  # same edges, without orientation: same degrees
+	],
+)
+def test_compute_degrees(filename: str, directed: bool):
+	degree = compute_degrees(load_graph(f"tests/data/{filename}"), directed)
+	assert np.array_equal(degree, [7, 3, 5, 3, 2, 2, 2, 2])
+
+
+def test_compute_degrees_undirected_loop():
+	# Edge {0, 1} and loop {1, 1}: the loop is stored once in row 1, so it counts once in the degree of 1
+	graph = csr_array(np.array([[0, 1], [1, 1]]))
+	degree = compute_degrees(graph, directed=False)
+	assert np.array_equal(degree, [1, 2])
+
+
+# Path 0 -> 1 -> 2
+path_graph = csr_array(np.array([[0, 1, 0], [0, 0, 1], [0, 0, 0]]))
+
+
+@pytest.mark.parametrize(
+	"graph, expected_is_directed",
+	[
+		(load_graph("tests/data/course3-directed.txt"), True),
+		(load_graph("tests/data/course3-undirected.txt"), False),
+		(path_graph, True),
+	],
+)
+def test_is_directed(graph: csr_array, expected_is_directed: bool):
+	assert is_directed(graph) == expected_is_directed

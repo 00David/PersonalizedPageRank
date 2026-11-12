@@ -8,6 +8,17 @@ SURFACE_COLOR = "#fcfcfb"
 TEXT_PRIMARY_COLOR = "#0b0b0b"
 TEXT_SECONDARY_COLOR = "#52514e"
 
+# Fixed color of each curve, the same in every figure: the start vertices (keys: their position, see
+# _start_vertices_by_degree in src/experiments.py) and the reference curves (PageRank, mean over random start vertices)
+CURVE_COLORS: dict[str, str] = {
+	"PageRank": TEXT_SECONDARY_COLOR,
+	"random start vertices": TEXT_SECONDARY_COLOR,
+	"max degree": "#1f77b4",  # blue
+	"3rd quartile degree": "#ff7f0e",  # orange
+	"median degree": "#2ca02c",  # green
+	"1st quartile degree": "#d62728",  # red
+}
+
 
 def create_figure() -> tuple[Figure, Axes]:
 	"""Create an empty figure with a single plot, on the chart surface color.

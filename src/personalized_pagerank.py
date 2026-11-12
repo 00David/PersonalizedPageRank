@@ -9,23 +9,6 @@ from src.core_pagerank import run_pagerank
 from src.pagerank import transition_matrix_from_AdjacencyMatrix
 
 
-def undirected_degrees(matrix: csr_array) -> npt.NDArray[np.int64]:
-	"""Compute the degree of every vertex of an undirected graph, as used by personalized_pagerank_push.
-
-	Parameters
-	----------
-	matrix : csr_array
-		Adjacency matrix of shape (n, n) of an undirected graph; CSR format.
-
-	Returns
-	-------
-	npt.NDArray[np.int64]
-		Vector of length n: degree of every vertex.
-	"""
-	# Each edge {u, v} is stored in both rows u and v, so the length of row u is the degree of u
-	return np.diff(matrix.indptr).astype(np.int64)
-
-
 def _PPR_teleportation_vector(n: int, v: Vertex) -> npt.NDArray[np.float64]:
 	"""Build the personalized teleportation vector,
 	where only the given vertex has a probability 1.0, and other vertices have 0.0.
@@ -123,7 +106,7 @@ def personalized_pagerank_push(
 	matrix : csr_array
 		Adjacency matrix of shape (n, n); CSR format.
 	degrees : npt.NDArray[np.int64]
-		Degree of every vertex of 'matrix' (see undirected_degrees).
+		Degree of every vertex of 'matrix' (see compute_degrees, undirected).
 	start : int
 		Start vertex, being its index in the given matrix and returned vectors.
 	precision : float, default 1e-3

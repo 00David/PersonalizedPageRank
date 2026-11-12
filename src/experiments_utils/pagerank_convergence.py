@@ -4,9 +4,10 @@ from pathlib import Path
 import numpy as np
 from scipy.sparse import csr_array
 
+from src.common import compute_degrees
 from src.experiments_utils.plot_style import create_figure, style_axes
 from src.pagerank import pagerank
-from src.personalized_pagerank import personalized_pagerank, personalized_pagerank_push, undirected_degrees
+from src.personalized_pagerank import personalized_pagerank, personalized_pagerank_push
 
 
 def measure_pagerank_time(
@@ -98,7 +99,7 @@ def measure_approximate_ppr(
 			- The mean number of iterations (pushes) over the start vertices (the same for every run).
 	"""
 	# Computed once for all the calls, not included in the time
-	degrees = undirected_degrees(graph)
+	degrees = compute_degrees(graph, False)
 
 	total_time = 0.0
 	total_iterations = 0
@@ -116,6 +117,7 @@ def measure_approximate_ppr(
 def plot_against_precision(
 	precisions: list[float] | list[int],
 	values: dict[str, list[float]] | dict[str, list[int]],
+	colors: dict[str, str],
 	title: str,
 	ylabel: str,
 	log_y: bool,
@@ -123,7 +125,7 @@ def plot_against_precision(
 	xlabel: str = "Precision",
 ):
 	"""Plot a measure (time, iterations...) against the precision, one curve per entry of 'values', and save it as an
-	image. Curve colors: matplotlib default ones.
+	image.
 
 	Parameters
 	----------
@@ -131,6 +133,8 @@ def plot_against_precision(
 		Precisions (X axis, log scale), e.g. [1e-1, 1e-2, ...].
 	values : dict[str, list[float]] or dict[str, list[int]]
 		Curve label (e.g. graph name) -> its measure for each precision (same order as 'precisions').
+	colors : dict[str, str]
+		Curve label -> its color (see CURVE_COLORS). Same labels as 'values'.
 	title : str
 		Title of the plot.
 	ylabel : str
@@ -147,7 +151,7 @@ def plot_against_precision(
 	for label, curve_values in values.items():
 		# Non-positive values (e.g. no push at all) cannot be shown on a log scale: not drawn (NaN)
 		shown_values = np.where(np.asarray(curve_values) > 0, curve_values, np.nan) if log_y else curve_values
-		axes.plot(precisions, shown_values, linewidth=2, marker="o", markersize=5, label=label)
+		axes.plot(precisions, shown_values, color=colors[label], linewidth=2, marker="o", markersize=5, label=label)
 
 	axes.set_xscale("log")
 	if log_y:

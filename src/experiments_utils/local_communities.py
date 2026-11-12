@@ -122,7 +122,7 @@ class LocalCommunity:
 		"""Two lines describing the start vertex and its community, e.g. for the title of a subplot."""
 		conductance = "undefined" if np.isnan(self.conductance) else f"{self.conductance:.3f}"
 		return (
-			f"{self.label}\nsupport: {np.count_nonzero(self.ranks)} vertices, |S| = {len(self.community)}, "
+			f"{self.label}\n|support| = {np.count_nonzero(self.ranks)}, |S| = {len(self.community)}, "
 			f"φ = {conductance}, residual mass: {format_percent(self.residual_mass)}"
 		)
 
@@ -404,6 +404,7 @@ def plot_sizes_against_precision(
 	precisions: list[float],
 	support_sizes: dict[str, list[int]],
 	community_sizes: dict[str, list[int]],
+	colors: dict[str, str],
 	title: str,
 	filepath: str | Path,
 ):
@@ -419,6 +420,8 @@ def plot_sizes_against_precision(
 	community_sizes : dict[str, list[int]]
 		Start vertex label -> number of vertices of the sweepcut community, for each precision. Same labels as
 		'support_sizes'.
+	colors : dict[str, str]
+		Start vertex label -> its color (see CURVE_COLORS). Same labels as 'support_sizes'.
 	title : str
 		Title of the plot.
 	filepath : str or Path
@@ -432,8 +435,8 @@ def plot_sizes_against_precision(
 	# Null sizes (e.g. empty support: start vertex never pushed) cannot be shown on a log scale: not drawn (NaN)
 	support_marker = {"marker": "o", "markersize": 10, "markerfacecolor": "none", "markeredgewidth": 1.5}
 	community_marker = {"marker": "o", "markersize": 5}
-	for index, label in enumerate(support_sizes):
-		color = f"C{index}"
+	for label in support_sizes:
+		color = colors[label]
 		community = np.where(np.asarray(community_sizes[label]) > 0, community_sizes[label], np.nan)
 		support = np.where(np.asarray(support_sizes[label]) > 0, support_sizes[label], np.nan)
 		axes.plot(precisions, support, color=color, linewidth=1.5, linestyle="--", **support_marker)
