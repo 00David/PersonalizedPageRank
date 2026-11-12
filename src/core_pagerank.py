@@ -96,7 +96,7 @@ def run_pagerank(
 	T: csr_array,
 	tp_vector: npt.NDArray[np.float64],
 	tp_probability: float,
-	epsilon: float,
+	precision: float,
 	max_iterations: int | None,
 ) -> tuple[PageRankResult, int]:
 	"""Compute the PageRank vector by power iteration.
@@ -111,8 +111,8 @@ def run_pagerank(
 		Also the initial rank vector.
 	tp_probability : float
 		Probability of teleporting instead of following an edge. Must be in ]0, 1].
-	epsilon : float
-		Stops when the L1 distance between successive vectors is below epsilon.
+	precision : float
+		Stops when the L1 distance between successive vectors is below precision.
 	max_iterations : int or None
 		Maximum number of iterations. If None, iterate until convergence.
 
@@ -132,8 +132,8 @@ def run_pagerank(
 		raise ValueError("T must contain at least one vertex")
 	if not 0 < tp_probability <= 1:
 		raise ValueError("tp_probability must be in ]0, 1]")
-	if epsilon <= 0:
-		raise ValueError("epsilon must be strictly positive")
+	if precision <= 0:
+		raise ValueError("precision must be strictly positive")
 	if max_iterations is not None and max_iterations < 0:
 		raise ValueError("max_iterations must be non-negative")
 
@@ -143,10 +143,10 @@ def run_pagerank(
 	# Probability of following an edge instead of teleporting
 	following_edges_probability = 1.0 - tp_probability
 
-	delta = np.inf  # delta >= epsilon necessarily True at first iteration
+	delta = np.inf  # delta >= precision necessarily True at first iteration
 	iterations = 0
 
-	while delta >= epsilon and (max_iterations is None or iterations < max_iterations):
+	while delta >= precision and (max_iterations is None or iterations < max_iterations):
 		previous_ranks = ranks
 
 		# Probability of being on a dangling vertex: T sends its rank nowhere

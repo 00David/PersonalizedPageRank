@@ -6,442 +6,567 @@ import numpy as np
 import numpy.typing as npt
 from scipy.sparse import csr_array
 
+from src.common import precisions_up_to
 from src.core_pagerank import transition_matrix_from_CSR
-from src.experiments_utils.colors import generate_colors
-from src.experiments_utils.graph_analysis import compute_degrees, is_directed, plot_degree_distributions
+from src.experiments_utils.graph_analysis import compute_degrees, is_directed, plot_degree_distribution
+from src.experiments_utils.local_communities import (
+	LocalCommunity,
+	mass_by_distance,
+	plot_community,
+	plot_distance_panels,
+	plot_sizes_against_precision,
+)
 from src.experiments_utils.pagerank_convergence import (
 	measure_approximate_ppr,
 	measure_pagerank_time,
 	plot_against_precision,
 	sample_start_vertices,
 )
-from src.experiments_utils.sweepcut_communities import plot_communities
-from src.load import load_graphs
-from src.personalized_pagerank import approximate_personalized_pagerank, undirected_degrees
+from src.load import load_graph
+from src.personalized_pagerank import personalized_pagerank_push, undirected_degrees
 from src.sweepcut import sweepcut
 
-N_START_VERTICES: int = 1000
-START_VERTICES_SEED: int = 0  # same start vertices from one run of the experiments to the next
+# Default finest precision of each experiment
+DEFAULT_CONVERGENCE_FINEST_PRECISION = 1e-10
+DEFAULT_PUSH_FINEST_PRECISION = 1e-4
+DEFAULT_LOCAL_COMMUNITIES_FINEST_PRECISION = 1e-6
+
+# Random start vertices of the push PPR mean curve (fixed seed: same vertices on every run)
+N_START_VERTICES = 1000
+START_VERTICES_SEED = 0
 
 
 def run_all_experiments(
-	input_folder: str, output_folder: str, n_runs_per_measure: int, tp_probabilities: list[float], sigmas: list[int]
+	input_file: str,
+	output_folder: str,
+	n_runs_per_measure: int,
+	tp_probability: float,
+	convergence_finest_precision: float = DEFAULT_CONVERGENCE_FINEST_PRECISION,
+	push_finest_precision: float = DEFAULT_PUSH_FINEST_PRECISION,
+	local_communities_finest_precision: float = DEFAULT_LOCAL_COMMUNITIES_FINEST_PRECISION,
 ):
-	"""Run every experiment on the graphs of input_folder, with outputs in output_folder."""
+	"""Run every experiment on the graph of input_file, the push ones only if the graph is undirected, each up to its
+	finest precision (see precisions_up_to)."""
 	print("Running all experiments...")
 
-	input_matrices = load_graphs(input_folder)
-	print("Loaded inputs from: " + input_folder)
+	graph = load_graph(input_file)
+	print("Loaded input from: " + input_file)
 
-	colors = generate_colors(input_matrices)
+	# Degree of every vertex, in + out if directed: computed once for every experiment
+	directed = is_directed(graph)
+	degrees = compute_degrees(graph, directed)
 
-	# Same start vertices for every personalized pagerank experiment
-	start_vertices = sample_start_vertices(input_matrices, N_START_VERTICES, START_VERTICES_SEED)
+	analyze_degrees(input_file, output_folder, graph, degrees)
 
-	analyze_degrees(input_folder, output_folder, input_matrices, colors)
-
-	analyze_pagerank_convergence(
-		input_folder, output_folder, n_runs_per_measure, tp_probabilities, input_matrices, colors
-	)
-
-	analyze_personalized_pagerank_convergence(
-		input_folder,
+	analyze_convergence(
+		input_file,
 		output_folder,
 		n_runs_per_measure,
-		tp_probabilities,
-		sigmas,
-		matrices=input_matrices,
-		colors=colors,
-		start_vertices=start_vertices,
+		tp_probability,
+		convergence_finest_precision,
+		graph=graph,
+		degrees=degrees,
 	)
 
-	analyze_sweepcut_communities(
-		input_folder, output_folder, sigmas, matrices=input_matrices, colors=colors, start_vertices=start_vertices
-	)
+	if directed:
+		print("Skipped approximate PPR (push) and local communities analysis: requires an undirected graph")
+		print()
+	else:
+		analyze_personalized_pagerank_convergence_push(
+			input_file,
+			output_folder,
+			n_runs_per_measure,
+			tp_probability,
+			push_finest_precision,
+			graph=graph,
+			degrees=degrees,
+			start_vertices=sample_start_vertices(graph, N_START_VERTICES, START_VERTICES_SEED),
+		)
+
+		analyze_local_communities(
+			input_file,
+			output_folder,
+			tp_probability,
+			local_communities_finest_precision,
+			graph=graph,
+			degrees=degrees,
+		)
 
 	return
 
 
-DEGREES_DISTRIBUTION_SUBFOLDER: str = "degrees_distribution"
-ALL_GRAPHS_DEGREES_DISTRIBUTION_FILENAME: str = "all_graphs.png"
+def _start_vertices_by_degree(degrees: npt.NDArray[np.int64]) -> dict[str, int]:
+	"""Select the vertices of max, 3rd quartile, median and 1st quartile degree: position name -> vertex."""
+	# Positions in the vertices sorted by increasing degree, n: number of vertices
+	# (stable sort: vertices of a same degree keep their index order, the selection is deterministic)
+	n = len(degrees)
+	order = np.argsort(degrees, kind="stable")
+	return {
+		"max degree": order[n - 1],
+		"3rd quartile degree": order[3 * n // 4],
+		"median degree": order[n // 2],
+		"1st quartile degree": order[n // 4],
+	}
+
+
+DEGREES_SUBFOLDER = "degrees"
+DEGREE_DISTRIBUTION_FILENAME = "degree_distribution.png"
 
 
 def analyze_degrees(
-	input_folder: str,
+	input_file: str,
 	output_folder: str,
-	matrices: dict[str, csr_array] | None = None,
-	colors: dict[str, str] | None = None,
+	graph: csr_array | None = None,
+	degrees: npt.NDArray[np.int64] | None = None,
 ):
-	"""Plot the degree distribution of every input graph.
+	"""Analyze the degree distribution of the graph.
 
-	Creates in output_folder:
-		- degrees_distribution/<graph name>.png: degree distribution of each graph, log-log scales, in its color.
-		- degrees_distribution/all_graphs.png: degree distributions of all the graphs in a same figure.
+	Creates in output_folder/degrees:
+		- degree_distribution.png: number of vertices per degree, log-log scales.
 	"""
-	if matrices is None:
-		matrices = load_graphs(input_folder)
-		print("Loaded inputs from: " + input_folder)
+	if graph is None:
+		graph = load_graph(input_file)
+		print("Loaded input from: " + input_file)
 
-	if colors is None:
-		colors = generate_colors(matrices)
+	name = Path(input_file).stem
 
 	print()
-	print("Analyzing degree distributions...")
+	print(f"Analyzing degree distribution ({name})...")
 
-	distribution_folder = Path(output_folder) / DEGREES_DISTRIBUTION_SUBFOLDER
-	distribution_folder.mkdir(parents=True, exist_ok=True)
+	output_path = Path(output_folder) / DEGREES_SUBFOLDER
+	output_path.mkdir(parents=True, exist_ok=True)
 
-	# Graph name -> degree of every vertex. For the figure with all the graphs
-	degrees: dict[str, npt.NDArray[np.int64]] = {}
+	start = time.perf_counter()
 
-	for name, graph in matrices.items():
-		start = time.perf_counter()
+	directed = is_directed(graph)
+	if degrees is None:
+		degrees = compute_degrees(graph, directed)
 
-		directed = is_directed(graph)
-		degrees[name] = compute_degrees(graph, directed)
-		plot_degree_distributions({name: degrees[name]}, colors, distribution_folder / f"{name}.png")
+	distribution_filepath = output_path / DEGREE_DISTRIBUTION_FILENAME
+	plot_degree_distribution(degrees, f"Degree distribution ({name})", distribution_filepath)
 
-		print(f"  {name}: {'directed' if directed else 'undirected'} ({time.perf_counter() - start:.2f}s)")
-
-	# Plot all degree distributions on the same plot
-	plot_degree_distributions(degrees, colors, distribution_folder / ALL_GRAPHS_DEGREES_DISTRIBUTION_FILENAME)
-
-	print("Saved degree distributions in: " + str(distribution_folder))
+	print(f"  {'directed' if directed else 'undirected'}, done ({time.perf_counter() - start:.2f}s)")
+	print("Saved degree distribution in: " + str(distribution_filepath))
 	print()
 	return
 
 
-PR_CONVERGENCE_PRECISIONS: list[float] = [10.0**-k for k in range(1, 13)]  # 1e-1, 1e-2, ..., 1e-12
-PR_CONVERGENCE_FILENAME: str = "pagerank_convergence.csv"
-PR_TIME_FILENAME: str = "pagerank_time-tp_{tp_probability}.png"
-PR_ITERATIONS_FILENAME: str = "pagerank_iterations-tp_{tp_probability}.png"
-PR_TIME_YLIM: tuple[float, float] = (1e-4, 100)  # Y axis range of the time plots, in seconds
+CONVERGENCE_SUBFOLDER = "convergence"
+CONVERGENCE_FILENAME = "convergence.csv"
+CONVERGENCE_TIME_FILENAME = "convergence_time.png"
+CONVERGENCE_ITERATIONS_FILENAME = "convergence_iterations.png"
 
 
-def analyze_pagerank_convergence(
-	input_folder: str,
+def analyze_convergence(
+	input_file: str,
 	output_folder: str,
 	n_runs_per_measure: int,
-	tp_probabilities: list[float],
-	matrices: dict[str, csr_array] | None = None,
-	colors: dict[str, str] | None = None,
+	tp_probability: float,
+	finest_precision: float = DEFAULT_CONVERGENCE_FINEST_PRECISION,
+	graph: csr_array | None = None,
+	degrees: npt.NDArray[np.int64] | None = None,
 ):
-	"""Measure the PageRank computation time and number of iterations against the precision, for every input graph.
+	"""Analyze the convergence against the precision (powers of 10 down to finest_precision) of the PageRank and of the
+	Personalized PageRank from 4 start vertices (max, 3rd quartile, median and 1st quartile degree), both by power
+	iteration.
 
-	For every teleportation probability of tp_probabilities (each in ]0, 1]), precisions: PR_CONVERGENCE_PRECISIONS.
-	Every time is the mean over n_runs_per_measure runs; the transition matrix initialization is not included.
-
-	Creates in output_folder:
-		- pagerank_convergence.csv: one row per (graph, teleportation probability, precision): iterations, mean time.
-		- pagerank_time-tp_<probability>.png: computation time against the precision, one curve per graph.
-		- pagerank_iterations-tp_<probability>.png: number of iterations against the precision, one curve per graph.
+	Creates in output_folder/convergence:
+		- convergence.csv: iterations and mean time per (curve, precision).
+		- convergence_time.png: computation time against the precision, one curve per PR / PPR.
+		- convergence_iterations.png: number of iterations against the precision, one curve per PR / PPR.
 	"""
-	if matrices is None:
-		matrices = load_graphs(input_folder)
-		print("Loaded inputs from: " + input_folder)
+	if graph is None:
+		graph = load_graph(input_file)
+		print("Loaded input from: " + input_file)
 
-	if colors is None:
-		colors = generate_colors(matrices)
+	name = Path(input_file).stem
 
 	print()
-	print("Analyzing pagerank convergence...")
+	print(
+		f"Analyzing pagerank and personalized pagerank convergence "
+		f"({name}, teleportation probability {tp_probability})..."
+	)
 
-	Path(output_folder).mkdir(parents=True, exist_ok=True)
+	output_path = Path(output_folder) / CONVERGENCE_SUBFOLDER
+	output_path.mkdir(parents=True, exist_ok=True)
 
-	# Teleportation probability -> graph name -> its mean time / number of iterations for each precision, for the plots
-	times: dict[float, dict[str, list[float]]] = {tp_probability: {} for tp_probability in tp_probabilities}
-	iterations_counts: dict[float, dict[str, list[int]]] = {tp_probability: {} for tp_probability in tp_probabilities}
+	precisions = precisions_up_to(finest_precision)
 
-	rows: list[dict[str, str | int | float]] = []
-	for name, graph in matrices.items():
+	# Degree as in the degree distribution: in + out if directed
+	if degrees is None:
+		degrees = compute_degrees(graph, is_directed(graph))
+	T = transition_matrix_from_CSR(graph)
+
+	# Curve label -> start vertex (None: PageRank)
+	curves: dict[str, int | None] = {"PageRank": None}
+	for position_name, vertex in _start_vertices_by_degree(degrees).items():
+		curves[f"PPR from vertex having degree {degrees[vertex]} ({position_name})"] = vertex
+
+	# Curve label -> its mean time / number of iterations for each precision, for the plots
+	times: dict[str, list[float]] = {}
+	iterations_counts: dict[str, list[int]] = {}
+
+	csv_rows: list[dict[str, str | int | float]] = []
+	for label, vertex in curves.items():
 		start = time.perf_counter()
-		print(f"  {name}:")
+		print(f"  {label}:")
 
-		# Same transition matrix for every teleportation probability
-		T = transition_matrix_from_CSR(graph)
-		for tp_probability in tp_probabilities:
-			print(f"    teleportation probability {tp_probability}:")
-			times[tp_probability][name] = []
-			iterations_counts[tp_probability][name] = []
-			for precision in PR_CONVERGENCE_PRECISIONS:
-				mean_time, iterations = measure_pagerank_time(T, tp_probability, precision, n_runs_per_measure)
-				times[tp_probability][name].append(mean_time)
-				iterations_counts[tp_probability][name].append(iterations)
-				rows.append(
-					{
-						"graph": name,
-						"tp_probability": tp_probability,
-						"precision": precision,
-						"iterations": iterations,
-						"mean_time_s": mean_time,
-					}
-				)
-				print(f"      precision {precision:.0e}: {iterations} iterations, {mean_time:.4f}s (mean)")
+		times[label] = []
+		iterations_counts[label] = []
+		for precision in precisions:
+			mean_time, iterations = measure_pagerank_time(T, tp_probability, precision, n_runs_per_measure, vertex)
+			times[label].append(mean_time)
+			iterations_counts[label].append(iterations)
+			csv_rows.append(
+				{
+					"graph": name,
+					"curve": label,
+					"start_vertex": "" if vertex is None else vertex,
+					"degree": "" if vertex is None else int(degrees[vertex]),
+					"tp_probability": tp_probability,
+					"precision": precision,
+					"iterations": iterations,
+					"mean_time_s": mean_time,
+				}
+			)
+			print(f"    precision {precision:.0e}: {iterations} iterations, {mean_time:.4f}s (mean)")
 
-		print(f"  {name}: done ({time.perf_counter() - start:.2f}s)")
+		print(f"  {label}: done ({time.perf_counter() - start:.2f}s)")
 
-	convergence_filepath = Path(output_folder) / PR_CONVERGENCE_FILENAME
+	convergence_filepath = output_path / CONVERGENCE_FILENAME
 	with convergence_filepath.open("w", newline="") as file:
-		writer = csv.DictWriter(file, fieldnames=["graph", "tp_probability", "precision", "iterations", "mean_time_s"])
+		writer = csv.DictWriter(
+			file,
+			fieldnames=[
+				"graph",
+				"curve",
+				"start_vertex",
+				"degree",
+				"tp_probability",
+				"precision",
+				"iterations",
+				"mean_time_s",
+			],
+		)
 		writer.writeheader()
-		writer.writerows(rows)
-	print("Saved pagerank convergence measures in: " + str(convergence_filepath))
+		writer.writerows(csv_rows)
+	print("Saved convergence measures in: " + str(convergence_filepath))
 
-	# One time plot and one iterations plot per teleportation probability
-	for tp_probability in tp_probabilities:
-		title_end = f"(teleportation probability {tp_probability})"
+	title_end = f"({name}, teleportation probability {tp_probability})"
 
-		time_filepath = Path(output_folder) / PR_TIME_FILENAME.format(tp_probability=tp_probability)
-		plot_against_precision(
-			PR_CONVERGENCE_PRECISIONS,
-			times[tp_probability],
-			colors,
-			f"PageRank computation time {title_end}",
-			"Computation time (s)",
-			log_y=True,
-			filepath=time_filepath,
-			ylim=PR_TIME_YLIM,
-		)
+	time_filepath = output_path / CONVERGENCE_TIME_FILENAME
+	plot_against_precision(
+		precisions,
+		times,
+		f"PR and PPR computation time {title_end}",
+		"Computation time (s)",
+		log_y=True,
+		filepath=time_filepath,
+	)
 
-		iterations_filepath = Path(output_folder) / PR_ITERATIONS_FILENAME.format(tp_probability=tp_probability)
-		plot_against_precision(
-			PR_CONVERGENCE_PRECISIONS,
-			iterations_counts[tp_probability],
-			colors,
-			f"PageRank number of iterations {title_end}",
-			"Number of iterations",
-			log_y=False,
-			filepath=iterations_filepath,
-		)
+	iterations_filepath = output_path / CONVERGENCE_ITERATIONS_FILENAME
+	plot_against_precision(
+		precisions,
+		iterations_counts,
+		f"PR and PPR number of iterations {title_end}",
+		"Number of iterations",
+		log_y=False,
+		filepath=iterations_filepath,
+	)
 
-		print("Saved pagerank computation time plot in: " + str(time_filepath))
-		print("Saved pagerank number of iterations plot in: " + str(iterations_filepath))
+	print("Saved convergence computation time plot in: " + str(time_filepath))
+	print("Saved convergence number of iterations plot in: " + str(iterations_filepath))
 
 	print()
 	return
 
 
-PPR_CONVERGENCE_FILENAME: str = "personalized_pagerank_convergence.csv"
-PPR_TIME_FILENAME: str = "personalized_pagerank_time-tp_{tp_probability}.png"
-PPR_ITERATIONS_FILENAME: str = "personalized_pagerank_iterations-tp_{tp_probability}.png"
+PUSH_CONVERGENCE_SUBFOLDER = "push_convergence"
+PPR_CONVERGENCE_FILENAME = "push_convergence.csv"
+PPR_TIME_FILENAME = "push_time.png"
+PPR_ITERATIONS_FILENAME = "push_iterations.png"
 
 
-def analyze_personalized_pagerank_convergence(
-	input_folder: str,
+def analyze_personalized_pagerank_convergence_push(
+	input_file: str,
 	output_folder: str,
 	n_runs_per_measure: int,
-	tp_probabilities: list[float],
-	sigmas: list[int],
-	matrices: dict[str, csr_array] | None = None,
-	colors: dict[str, str] | None = None,
-	start_vertices: dict[str, list[int]] | None = None,
+	tp_probability: float,
+	finest_precision: float = DEFAULT_PUSH_FINEST_PRECISION,
+	graph: csr_array | None = None,
+	degrees: npt.NDArray[np.int64] | None = None,
+	start_vertices: list[int] | None = None,
 ):
-	"""Measure the approximate Personalized PageRank computation time and number of iterations
-	against the desired cluster size, for every input graph (undirected).
+	"""Analyze the convergence of the approximate Personalized PageRank (push, undirected graph only) against the
+	precision (powers of 10 down to finest_precision): mean over random start vertices, and from 4 start vertices (max,
+	3rd quartile, median and 1st quartile degree, as in analyze_convergence).
 
-	start_vertices: graph name -> start vertices of the personalized pageranks (one measure is the mean over them).
-	If None, drawn by sample_start_vertices (N_START_VERTICES per graph).
-
-	Creates in output_folder:
-		- personalized_pagerank_convergence.csv: one row per (graph, teleportation probability, sigma): mean iterations
-			and mean time.
-		- personalized_pagerank_time-tp_<probability>.png: time against sigma, one curve per graph.
-		- personalized_pagerank_iterations-tp_<probability>.png: iterations against sigma, one curve per graph.
+	Creates in output_folder/push_convergence:
+		- push_convergence.csv: mean iterations and mean time per (curve, precision).
+		- push_time.png: computation time against the precision, one curve per mean / start vertex.
+		- push_iterations.png: number of iterations (pushes) against the precision, one curve per mean / start vertex.
 	"""
-	if matrices is None:
-		matrices = load_graphs(input_folder)
-		print("Loaded inputs from: " + input_folder)
+	if graph is None:
+		graph = load_graph(input_file)
+		print("Loaded input from: " + input_file)
 
-	if colors is None:
-		colors = generate_colors(matrices)
+	if is_directed(graph):
+		raise ValueError("the approximate personalized pagerank (push) requires an undirected graph")
+
+	if degrees is None:
+		degrees = compute_degrees(graph, False)
 
 	if start_vertices is None:
-		start_vertices = sample_start_vertices(matrices, N_START_VERTICES, START_VERTICES_SEED)
+		start_vertices = sample_start_vertices(graph, N_START_VERTICES, START_VERTICES_SEED)
+
+	name = Path(input_file).stem
 
 	print()
-	print("Analyzing personalized pagerank convergence...")
+	print(f"Analyzing personalized pagerank convergence ({name}, teleportation probability {tp_probability})...")
 
-	Path(output_folder).mkdir(parents=True, exist_ok=True)
+	output_path = Path(output_folder) / PUSH_CONVERGENCE_SUBFOLDER
+	output_path.mkdir(parents=True, exist_ok=True)
 
-	# Teleportation probability -> graph name -> its mean time / number of iterations for each sigma, for the plots
-	times: dict[float, dict[str, list[float]]] = {tp_probability: {} for tp_probability in tp_probabilities}
-	iterations_counts: dict[float, dict[str, list[float]]] = {tp_probability: {} for tp_probability in tp_probabilities}
+	precisions = precisions_up_to(finest_precision)
 
-	rows: list[dict[str, str | int | float]] = []
-	for name, graph in matrices.items():
-		start = time.perf_counter()
+	start = time.perf_counter()
 
-		starts = start_vertices[name]
-		print(f"  {name}: {len(starts)} start vertices")
+	# Curve label -> its start vertices and number of runs per start vertex
+	curves: dict[str, tuple[list[int], int]] = {
+		f"Mean over {len(start_vertices)} random start vertices": (start_vertices, 1)
+	}
+	for position, vertex in _start_vertices_by_degree(degrees).items():
+		curves[f"PPR from vertex having degree {degrees[vertex]} ({position})"] = ([vertex], n_runs_per_measure)
 
-		for tp_probability in tp_probabilities:
-			print(f"    teleportation probability {tp_probability}:")
-			times[tp_probability][name] = []
-			iterations_counts[tp_probability][name] = []
-			for sigma in sigmas:
-				mean_time, mean_iterations = measure_approximate_ppr(
-					graph, starts, sigma, tp_probability, n_runs_per_measure
-				)
-				times[tp_probability][name].append(mean_time)
-				iterations_counts[tp_probability][name].append(mean_iterations)
-				rows.append(
-					{
-						"graph": name,
-						"tp_probability": tp_probability,
-						"sigma": sigma,
-						"mean_iterations": mean_iterations,
-						"mean_time_s": mean_time,
-					}
-				)
-				print(f"      sigma {sigma}: {mean_iterations:.1f} iterations, {mean_time:.6f}s (mean)")
+	# Curve label -> its mean time / number of iterations for each precision, for the plots
+	times: dict[str, list[float]] = {}
+	iterations_counts: dict[str, list[float]] = {}
 
-		print(f"  {name}: done ({time.perf_counter() - start:.2f}s)")
+	csv_rows: list[dict[str, str | int | float]] = []
+	for label, (starts, n_runs) in curves.items():
+		print(f"  {label}:")
+		times[label] = []
+		iterations_counts[label] = []
+		for precision in precisions:
+			mean_time, mean_iterations = measure_approximate_ppr(graph, starts, precision, tp_probability, n_runs)
+			times[label].append(mean_time)
+			iterations_counts[label].append(mean_iterations)
+			single_start = len(starts) == 1
+			csv_rows.append(
+				{
+					"graph": name,
+					"curve": label,
+					"start_vertex": starts[0] if single_start else "",
+					"degree": int(degrees[starts[0]]) if single_start else "",
+					"tp_probability": tp_probability,
+					"precision": precision,
+					"mean_iterations": mean_iterations,
+					"mean_time_s": mean_time,
+				}
+			)
+			print(f"    precision {precision:g}: {mean_iterations:.1f} iterations, {mean_time:.6f}s (mean)")
 
-	convergence_filepath = Path(output_folder) / PPR_CONVERGENCE_FILENAME
+	print(f"  done ({time.perf_counter() - start:.2f}s)")
+
+	convergence_filepath = output_path / PPR_CONVERGENCE_FILENAME
 	with convergence_filepath.open("w", newline="") as file:
-		writer = csv.DictWriter(file, fieldnames=["graph", "tp_probability", "sigma", "mean_iterations", "mean_time_s"])
+		writer = csv.DictWriter(file, fieldnames=list(csv_rows[0]))
 		writer.writeheader()
-		writer.writerows(rows)
+		writer.writerows(csv_rows)
 	print("Saved personalized pagerank convergence measures in: " + str(convergence_filepath))
 
-	# One time plot and one iterations plot per teleportation probability
-	for tp_probability in tp_probabilities:
-		title_end = f"(teleportation probability {tp_probability})"
+	title_end = f"({name}, teleportation probability {tp_probability})"
 
-		time_filepath = Path(output_folder) / PPR_TIME_FILENAME.format(tp_probability=tp_probability)
-		plot_against_precision(
-			sigmas,
-			times[tp_probability],
-			colors,
-			f"Approximate PPR computation time {title_end}",
-			"Computation time (s)",
-			log_y=True,
-			filepath=time_filepath,
-			xlabel="Desired cluster size (sigma)",
-		)
+	time_filepath = output_path / PPR_TIME_FILENAME
+	plot_against_precision(
+		precisions,
+		times,
+		f"Approximate PPR computation time {title_end}",
+		"Computation time (s)",
+		log_y=True,
+		filepath=time_filepath,
+	)
 
-		iterations_filepath = Path(output_folder) / PPR_ITERATIONS_FILENAME.format(tp_probability=tp_probability)
-		plot_against_precision(
-			sigmas,
-			iterations_counts[tp_probability],
-			colors,
-			f"Approximate PPR number of iterations {title_end}",
-			"Number of iterations (pushes)",
-			log_y=True,
-			filepath=iterations_filepath,
-			xlabel="Desired cluster size (sigma)",
-		)
+	iterations_filepath = output_path / PPR_ITERATIONS_FILENAME
+	plot_against_precision(
+		precisions,
+		iterations_counts,
+		f"Approximate PPR number of iterations {title_end}",
+		"Number of iterations (pushes)",
+		log_y=True,
+		filepath=iterations_filepath,
+	)
 
-		print("Saved personalized pagerank computation time plot in: " + str(time_filepath))
-		print("Saved personalized pagerank number of iterations plot in: " + str(iterations_filepath))
+	print("Saved personalized pagerank computation time plot in: " + str(time_filepath))
+	print("Saved personalized pagerank number of iterations plot in: " + str(iterations_filepath))
 
 	print()
 	return
 
 
-DEFAULT_SWEEPCUT_TP_PROBABILITY: float = 0.01
-SWEEPCUT_SUBFOLDER: str = "sweepcut_communities"
-SWEEPCUT_FILENAME: str = "sweepcut_communities.csv"
-SWEEPCUT_PLOT_FILENAME: str = "{graph}-sigma_{sigma}.png"
+LOCAL_COMMUNITIES_SUBFOLDER = "local_communities"
+LOCAL_COMMUNITIES_FILENAME = "local_communities.csv"
+LOCAL_COMMUNITIES_SIZES_FILENAME = "local_communities_sizes.png"
+LOCAL_COMMUNITIES_DISTANCE_FILENAME = "local_communities_distance.png"
+LOCAL_COMMUNITIES_COMMUNITY_FILENAME = "local_communities_community-{position}.png"
 
 
-def analyze_sweepcut_communities(
-	input_folder: str,
+def analyze_local_communities(
+	input_file: str,
 	output_folder: str,
-	sigmas: list[int],
-	tp_probability: float = DEFAULT_SWEEPCUT_TP_PROBABILITY,
-	matrices: dict[str, csr_array] | None = None,
-	colors: dict[str, str] | None = None,
-	start_vertices: dict[str, list[int]] | None = None,
+	tp_probability: float,
+	finest_precision: float = DEFAULT_LOCAL_COMMUNITIES_FINEST_PRECISION,
+	graph: csr_array | None = None,
+	degrees: npt.NDArray[np.int64] | None = None,
 ):
-	"""Find a local community around many start vertices of every input graph (undirected), by sweepcut over
-	the approximate Personalized PageRank vector, and plot their conductance against their size.
+	"""Analyze the local community defined around 4 start vertices (max, 3rd quartile, median and 1st quartile degree)
+	by the approximate Personalized PageRank (push, undirected graph only) and the sweepcut, against the precision
+	(powers of 10 down to finest_precision).
 
-	Creates in output_folder:
-		- sweepcut_communities.csv: one row per (graph, sigma, start vertex): community size and conductance.
-		- sweepcut_communities/<graph name>-sigma_<sigma>.png: conductance against community size, one point per
-			start vertex, the smallest conductance circled; vertical lines at the maximum degree and n / 2.
+	Creates in output_folder/local_communities:
+		- local_communities.csv: pushes, support, residual mass, community size and conductance per (vertex, precision).
+		- local_communities_sizes.png: community size (solid) and support size (dashed) against the precision.
+		- local_communities_distance.png: one subplot per start vertex: PPR mass at each distance from it, in and
+			outside its community, at the finest precision.
+		- local_communities_community-<position>.png: for each start vertex, drawing of its community and its
+			neighbors, next to its subplot of local_communities_distance.png (skipped if the community is empty, or
+			if there are more than MAX_DRAWN_VERTICES vertices to draw).
 	"""
-	if matrices is None:
-		matrices = load_graphs(input_folder)
-		print("Loaded inputs from: " + input_folder)
+	if graph is None:
+		graph = load_graph(input_file)
+		print("Loaded input from: " + input_file)
 
-	if colors is None:
-		colors = generate_colors(matrices)
+	if is_directed(graph):
+		raise ValueError("the approximate personalized pagerank (push) requires an undirected graph")
 
-	if start_vertices is None:
-		start_vertices = sample_start_vertices(matrices, N_START_VERTICES, START_VERTICES_SEED)
+	if degrees is None:
+		degrees = compute_degrees(graph, False)
+
+	name = Path(input_file).stem
 
 	print()
-	print("Analyzing sweepcut communities...")
+	print(f"Analyzing local communities ({name}, teleportation probability {tp_probability})...")
 
-	communities_folder = Path(output_folder) / SWEEPCUT_SUBFOLDER
-	communities_folder.mkdir(parents=True, exist_ok=True)
+	output_path = Path(output_folder) / LOCAL_COMMUNITIES_SUBFOLDER
+	output_path.mkdir(parents=True, exist_ok=True)
 
-	rows: list[dict[str, str | int | float]] = []
-	for name, graph in matrices.items():
-		start_time = time.perf_counter()
+	precisions = precisions_up_to(finest_precision)
 
-		degrees = undirected_degrees(graph)
-		starts = start_vertices[name]
-		print(f"  {name}: {len(starts)} start vertices, teleportation probability {tp_probability}")
+	start = time.perf_counter()
 
-		for sigma in sigmas:
-			# One community per start vertex
-			sizes: list[int] = []
-			conductances: list[float] = []
-			for start in starts:
-				ranks, _, _ = approximate_personalized_pagerank(graph, degrees, start, sigma, tp_probability)
-				community, conductance = sweepcut(graph, degrees, ranks)
-				sizes.append(len(community))
-				conductances.append(conductance)
-				rows.append(
-					{
-						"graph": name,
-						"sigma": sigma,
-						"start_vertex": start,
-						"community_size": len(community),
-						"conductance": conductance,
-					}
+	# Degrees used by the push: number of neighbors (length of the CSR rows)
+	push_degrees = undirected_degrees(graph)
+
+	# Start vertex label -> its support / community size for each precision
+	support_sizes: dict[str, list[int]] = {}
+	community_sizes: dict[str, list[int]] = {}
+	# Start vertex position -> its local community at the finest precision
+	local_communities: dict[str, LocalCommunity] = {}
+
+	csv_rows: list[dict[str, str | int | float]] = []
+	for index, (position, vertex) in enumerate(_start_vertices_by_degree(degrees).items()):
+		label = f"Vertex having degree {degrees[vertex]} ({position})"
+		print(f"  {label}:")
+
+		support_sizes[label] = []
+		community_sizes[label] = []
+		for precision in precisions:
+			ranks, residuals, pushes = personalized_pagerank_push(
+				graph, push_degrees, vertex, precision, tp_probability
+			)
+			support = ranks > 0
+			community, conductance = sweepcut(graph, ranks)
+
+			support_sizes[label].append(int(support.sum()))
+			community_sizes[label].append(len(community))
+			csv_rows.append(
+				{
+					"graph": name,
+					"start_vertex": vertex,
+					"degree": int(degrees[vertex]),
+					"tp_probability": tp_probability,
+					"precision": precision,
+					"pushes": pushes,
+					"support_size": int(support.sum()),
+					"residual_mass": float(residuals.sum()),
+					"community_size": len(community),
+					"conductance": conductance,
+				}
+			)
+			print(
+				f"    precision {precision}: support {support.sum()} vertices, "
+				f"community {len(community)} vertices, conductance {conductance:.3f}"
+			)
+
+			# Local community at the finest precision only, for the figures
+			if precision == finest_precision:
+				mass_in_community, mass_outside_community = mass_by_distance(graph, ranks, vertex, community)
+				local_communities[position] = LocalCommunity(
+					label=label,
+					color=f"C{index}",  # same color as in the sizes figure
+					start=vertex,
+					ranks=ranks,
+					residual_mass=float(residuals.sum()),
+					community=list(community),
+					conductance=conductance,
+					mass_in_community=mass_in_community,
+					mass_outside_community=mass_outside_community,
 				)
 
-			best = int(np.argmin(conductances))
-			print(
-				f"    sigma {sigma}: smallest conductance {conductances[best]:.2e} ({sizes[best]} vertices), "
-				f"median community size {np.median(sizes):.0f}"
-			)
-
-			plot_communities(
-				sizes,
-				conductances,
-				colors[name],
-				int(degrees.max()),
-				len(degrees),
-				f"{name}: sweepcut communities (sigma {sigma}, tp probability {tp_probability})",
-				communities_folder / SWEEPCUT_PLOT_FILENAME.format(graph=name, sigma=sigma),
-			)
-
-		print(f"  {name}: done ({time.perf_counter() - start_time:.2f}s)")
-
-	communities_filepath = Path(output_folder) / SWEEPCUT_FILENAME
-	with communities_filepath.open("w", newline="") as file:
-		writer = csv.DictWriter(file, fieldnames=["graph", "sigma", "start_vertex", "community_size", "conductance"])
+	csv_filepath = output_path / LOCAL_COMMUNITIES_FILENAME
+	with csv_filepath.open("w", newline="") as file:
+		writer = csv.DictWriter(file, fieldnames=list(csv_rows[0]))
 		writer.writeheader()
-		writer.writerows(rows)
+		writer.writerows(csv_rows)
+	print("Saved local communities measures in: " + str(csv_filepath))
 
-	print("Saved sweepcut communities in: " + str(communities_filepath))
-	print("Saved sweepcut communities plots in: " + str(communities_folder))
+	finest_precision_text = f"{precisions[-1]:g}"  # e.g. "0.0001", "1e-06"
+	parameters = f"{name}, teleportation probability {tp_probability:g}"
+
+	sizes_filepath = output_path / LOCAL_COMMUNITIES_SIZES_FILENAME
+	plot_sizes_against_precision(
+		precisions,
+		support_sizes,
+		community_sizes,
+		f"Local community and PPR support sizes ({parameters})",
+		sizes_filepath,
+	)
+	print("Saved local communities sizes plot in: " + str(sizes_filepath))
+
+	distance_filepath = output_path / LOCAL_COMMUNITIES_DISTANCE_FILENAME
+	plot_distance_panels(
+		list(local_communities.values()),
+		f"PPR mass at each distance from the start vertex, in and outside the community S\n"
+		f"({parameters}, precision {finest_precision_text})",
+		distance_filepath,
+	)
+	print("Saved PPR mass against distance plot in: " + str(distance_filepath))
+
+	# Drawing of the community of every start vertex, if possible
+	for position, local_community in local_communities.items():
+		community_filepath = output_path / LOCAL_COMMUNITIES_COMMUNITY_FILENAME.format(
+			position=position.replace(" ", "_")
+		)
+		plotted = plot_community(
+			graph,
+			local_community,
+			f"Local community of the {position} vertex ({parameters}, precision {finest_precision_text})",
+			community_filepath,
+		)
+		if plotted:
+			print("Saved community plot in: " + str(community_filepath))
+		else:
+			print(f"Skipped community plot of the {position} vertex: empty or too large community to draw")
+
+	print(f"  done ({time.perf_counter() - start:.2f}s)")
 	print()
 	return
 
 
 if __name__ == "__main__":
-	# analyze_degrees("data", "results")
+	# analyze_degrees("data/dblp-undirected.txt", "results")
+	# analyze_convergence("data/dblp-undirected.txt", "results", 10, 0.1)
+	# analyze_personalized_pagerank_convergence_push("data/dblp-undirected.txt", "results", 10, 0.1)
+	analyze_local_communities("data/dblp-undirected.txt", "results", 0.1)
 
-	# analyze_pagerank_convergence("data", "results", n_runs_per_measure=1, tp_probabilities=[0.01, 0.15, 0.85])
-
-	# analyze_personalized_pagerank_convergence(
-	# 	"data", "results", n_runs_per_measure=1, tp_probabilities=[0.01, 0.15, 0.85], sigmas=[10, 100, 1000]
-	# )
-
-	analyze_sweepcut_communities("data", "results", sigmas=[10, 100, 1000])
+	# run_all_experiments("data/dblp-undirected.txt", "results", 10, 0.1)

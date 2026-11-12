@@ -57,49 +57,31 @@ def compute_degrees(graph: csr_array, directed: bool) -> npt.NDArray[np.int64]:
 	return out_degree + loops
 
 
-# Bounds of both axes (log scales: 0 cannot be shown, 10^0 = 1 instead)
-_AXES_MIN: int = 1
-_AXE_Y_MAX: int = 10**6
-_AXE_X_MAX: int = 10**4
-
-
-def plot_degree_distributions(degrees: dict[str, npt.NDArray[np.int64]], colors: dict[str, str], filepath: str | Path):
-	"""Plot the degree distributions of one or several graphs in a same figure (log-log scales), save it as an image.
+def plot_degree_distribution(degree: npt.NDArray[np.int64], title: str, filepath: str | Path):
+	"""Plot the degree distribution of a graph (log-log scales), and save it as an image.
 
 	Parameters
 	----------
-	degrees : dict[str, npt.NDArray[np.int64]]
-		Graph name -> degree of every vertex of this graph (usual definition).
-		A single graph for its own figure, e.g. {name: degree}.
-	colors : dict[str, str]
-		Graph name -> color of its points, e.g. "#2a78d6". Must contain every graph of 'degrees'.
+	degree : npt.NDArray[np.int64]
+		Degree of every vertex of the graph (see compute_degrees).
+	title : str
+		Title of the plot, e.g. "Degree distribution (dblp-undirected)".
 	filepath : str or Path
-		Image file to create, e.g. "degrees_distribution/graph.png".
+		Image file to create, e.g. "degree_distribution.png".
 	"""
 	figure, axes = create_figure()
 
-	for name, degree in degrees.items():
-		# vertices_count[d] = number of vertices of degree d
-		vertices_count = np.bincount(degree)
-		# Only the degrees having at least 1 vertex; degree 0 cannot be shown on a log scale
-		degree_values = np.flatnonzero(vertices_count)
-		degree_values = degree_values[degree_values > 0]
+	# vertices_count[d] = number of vertices of degree d
+	vertices_count = np.bincount(degree)
+	# Only the degrees having at least 1 vertex; degree 0 cannot be shown on a log scale
+	degree_values = np.flatnonzero(vertices_count)
+	degree_values = degree_values[degree_values > 0]
 
-		axes.scatter(
-			degree_values,
-			vertices_count[degree_values],
-			s=10,
-			color=colors[name],
-			edgecolors="none",  # no contour
-			alpha=0.8 if len(degrees) > 1 else 1.0,  # overlapping points of different graphs stay visible
-			label=name,
-			zorder=2,
-		)
+	axes.scatter(degree_values, vertices_count[degree_values], s=10, edgecolors="none", zorder=2)
 
+	# Axes fitted to the data, with a margin: the extreme points (e.g. degree 1, single vertex) are not cut
 	axes.set_xscale("log")
 	axes.set_yscale("log")
-	axes.set_xlim(_AXES_MIN, _AXE_X_MAX)
-	axes.set_ylim(_AXES_MIN, _AXE_Y_MAX)
 
-	style_axes(axes, "Degree distribution", "Degree", "Number of vertices", legend_marker_scale=2)
+	style_axes(axes, title, "Degree", "Number of vertices")
 	figure.savefig(filepath)
