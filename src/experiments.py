@@ -27,6 +27,13 @@ from src.load import load_graph
 from src.personalized_pagerank import personalized_pagerank_push
 from src.sweepcut import sweepcut
 
+# Default number of runs averaged for each time measure from a single start vertex
+DEFAULT_POWER_ITERATION_N_RUNS = 1
+DEFAULT_PUSH_N_RUNS = 100
+
+# Default teleportation probability of every experiment
+DEFAULT_TP_PROBABILITY = 0.1
+
 # Default finest precision of each experiment
 DEFAULT_CONVERGENCE_FINEST_PRECISION = 1e-10
 DEFAULT_PUSH_FINEST_PRECISION = 1e-4
@@ -40,14 +47,18 @@ START_VERTICES_SEED = 0
 def run_all_experiments(
 	input_file: str,
 	output_folder: str,
-	n_runs_per_measure: int,
-	tp_probability: float,
+	power_iteration_n_runs: int = DEFAULT_POWER_ITERATION_N_RUNS,
+	push_n_runs: int = DEFAULT_PUSH_N_RUNS,
+	tp_probability: float = DEFAULT_TP_PROBABILITY,
 	convergence_finest_precision: float = DEFAULT_CONVERGENCE_FINEST_PRECISION,
 	push_finest_precision: float = DEFAULT_PUSH_FINEST_PRECISION,
 	local_communities_finest_precision: float = DEFAULT_LOCAL_COMMUNITIES_FINEST_PRECISION,
 ):
 	"""Run every experiment on the graph of input_file, the push ones only if the graph is undirected, each up to its
-	finest precision (see precisions_up_to)."""
+	finest precision (see precisions_up_to).
+
+	Each time measure is averaged over power_iteration_n_runs runs for the PR / PPR (power iteration) convergence, and
+	over push_n_runs runs for the approximate PPR (push) convergence from a single start vertex."""
 	print("Running all experiments...")
 
 	graph = load_graph(input_file)
@@ -62,7 +73,7 @@ def run_all_experiments(
 	analyze_convergence(
 		input_file,
 		output_folder,
-		n_runs_per_measure,
+		power_iteration_n_runs,
 		tp_probability,
 		convergence_finest_precision,
 		graph=graph,
@@ -76,7 +87,7 @@ def run_all_experiments(
 		analyze_personalized_pagerank_convergence_push(
 			input_file,
 			output_folder,
-			n_runs_per_measure,
+			push_n_runs,
 			tp_probability,
 			push_finest_precision,
 			graph=graph,
@@ -161,8 +172,8 @@ CONVERGENCE_ITERATIONS_FILENAME = "convergence_iterations.png"
 def analyze_convergence(
 	input_file: str,
 	output_folder: str,
-	n_runs_per_measure: int,
-	tp_probability: float,
+	n_runs_per_measure: int = DEFAULT_POWER_ITERATION_N_RUNS,
+	tp_probability: float = DEFAULT_TP_PROBABILITY,
 	finest_precision: float = DEFAULT_CONVERGENCE_FINEST_PRECISION,
 	graph: csr_array | None = None,
 	degrees: npt.NDArray[np.int64] | None = None,
@@ -297,8 +308,8 @@ PPR_ITERATIONS_FILENAME = "push_iterations.png"
 def analyze_personalized_pagerank_convergence_push(
 	input_file: str,
 	output_folder: str,
-	n_runs_per_measure: int,
-	tp_probability: float,
+	n_runs_per_measure: int = DEFAULT_PUSH_N_RUNS,
+	tp_probability: float = DEFAULT_TP_PROBABILITY,
 	finest_precision: float = DEFAULT_PUSH_FINEST_PRECISION,
 	graph: csr_array | None = None,
 	degrees: npt.NDArray[np.int64] | None = None,
@@ -426,7 +437,7 @@ LOCAL_COMMUNITIES_COMMUNITY_FILENAME = "local_communities_community-{position}.p
 def analyze_local_communities(
 	input_file: str,
 	output_folder: str,
-	tp_probability: float,
+	tp_probability: float = DEFAULT_TP_PROBABILITY,
 	finest_precision: float = DEFAULT_LOCAL_COMMUNITIES_FINEST_PRECISION,
 	graph: csr_array | None = None,
 	degrees: npt.NDArray[np.int64] | None = None,
@@ -575,7 +586,7 @@ def analyze_local_communities(
 if __name__ == "__main__":
 	# analyze_degrees("data/dblp-undirected.txt", "results")
 	# analyze_convergence("data/dblp-undirected.txt", "results", 10, 0.1)
-	# analyze_personalized_pagerank_convergence_push("data/dblp-undirected.txt", "results", 10, 0.1)
+	# analyze_personalized_pagerank_convergence_push("data/dblp-undirected.txt", "results", 100, 0.1)
 	# analyze_local_communities("data/dblp-undirected.txt", "results", 0.1)
 
-	run_all_experiments("data/dblp-undirected.txt", "results", 10, 0.1)
+	run_all_experiments("data/dblp-undirected.txt", "results", 10, 10, 0.1)

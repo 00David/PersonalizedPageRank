@@ -3,7 +3,10 @@ import argparse
 from src.experiments import (
 	DEFAULT_CONVERGENCE_FINEST_PRECISION,
 	DEFAULT_LOCAL_COMMUNITIES_FINEST_PRECISION,
+	DEFAULT_POWER_ITERATION_N_RUNS,
 	DEFAULT_PUSH_FINEST_PRECISION,
+	DEFAULT_PUSH_N_RUNS,
+	DEFAULT_TP_PROBABILITY,
 	precisions_up_to,
 	run_all_experiments,
 )
@@ -31,12 +34,25 @@ def parse_arguments() -> argparse.Namespace:
 	parser.add_argument("-o", "--output-folder", default="results", help="folder of the results")
 	parser.add_argument(
 		"-n",
-		"--n-runs-per-measure",
+		"--power-iteration-n-runs",
 		type=int,
-		default=1,
-		help="runs averaged for each time measure from a single start vertex (PR, PPR by power iteration or push)",
+		default=DEFAULT_POWER_ITERATION_N_RUNS,
+		help="runs averaged for each time measure of the PR / PPR (power iteration) convergence",
 	)
-	parser.add_argument("-t", "--tp-probability", type=float, default=0.1, help="teleportation probability, in ]0, 1]")
+	parser.add_argument(
+		"-m",
+		"--push-n-runs",
+		type=int,
+		default=DEFAULT_PUSH_N_RUNS,
+		help="runs averaged for each time measure of the approximate PPR (push) from a single start vertex",
+	)
+	parser.add_argument(
+		"-t",
+		"--tp-probability",
+		type=float,
+		default=DEFAULT_TP_PROBABILITY,
+		help="teleportation probability, in ]0, 1]",
+	)
 	parser.add_argument(
 		"-c",
 		"--convergence-finest-precision",
@@ -66,7 +82,8 @@ def main():
 	run_all_experiments(
 		arguments.input_file,
 		arguments.output_folder,
-		arguments.n_runs_per_measure,
+		arguments.power_iteration_n_runs,
+		arguments.push_n_runs,
 		arguments.tp_probability,
 		arguments.convergence_finest_precision,
 		arguments.push_finest_precision,

@@ -3,7 +3,7 @@
 #
 # Usage: ./run_experiments.sh [input_file] [options of main_experiments.py]
 #   With no argument, runs on 'data/dblp-undirected.txt' with the default options.
-#   Example: ./run_experiments.sh data/dblp-undirected.txt --tp-probability 0.1 --n-runs-per-measure 5
+#   Example: ./run_experiments.sh data/dblp-undirected.txt --tp-probability 0.1 --power-iteration-n-runs 5 --push-n-runs 20
 #
 # With uv installed: environment managed by uv (uv.lock). Otherwise: .venv created with venv and pip
 # (requirements.txt), which needs Python >= 3.14.

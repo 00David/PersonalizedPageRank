@@ -35,13 +35,14 @@ Si pas d'arguments, lance sur `data/dblp-undirected.txt` avec les options par d�
 Exemple :
 
 ```bash
-./run_experiments.sh data/dblp-undirected.txt -n 5 -t 0.1
+./run_experiments.sh data/dblp-undirected.txt -n 5 -m 20 -t 0.1
 ```
 
 Pour obtenir les mêmes mesures que dans notre rapport (résultats mis par défaut dans le répertoire `results`):
 ```bash
 ./run_experiments.sh data/dblp-undirected.txt \
-	--n-runs-per-measure 10 \
+	--power-iteration-n-runs 10 \
+	--push-n-runs 1000 \
 	--tp-probability 0.1 \
 	--convergence-finest-precision 1e-10 \
 	--push-finest-precision 1e-4 \
@@ -52,17 +53,18 @@ Pour obtenir les mêmes mesures que dans notre rapport (résultats mis par défa
 
 ```bash
 # Avec uv
-uv run main.py <input_file> [-o results] [-n 1] [-t 0.1] [-c 1e-10] [-p 1e-4] [-l 1e-6]
+uv run main.py <input_file> [-o results] [-n 1] [-m 100] [-t 0.1] [-c 1e-10] [-p 1e-4] [-l 1e-6]
 
 # Sans uv
-python main.py <input_file> [-o results] [-n 1] [-t 0.1] [-c 1e-10] [-p 1e-4] [-l 1e-6]
+python main.py <input_file> [-o results] [-n 1] [-m 100] [-t 0.1] [-c 1e-10] [-p 1e-4] [-l 1e-6]
 ```
 
 | Option | Défaut | Signification |
 |---|---|---|
 | `input_file` | (obligatoire) | Fichier du graphe, dirigé ou non dirigé (voir Fichiers de graphes) |
 | `-o`, `--output-folder` | `results` | Dossier des résultats |
-| `-n`, `--n-runs-per-measure` | `1` | Nombre d'exécutions moyennées pour chaque mesure de temps depuis une seule source (PageRank, Personalized PageRank par itération ou par push) |
+| `-n`, `--power-iteration-n-runs` | `1` | Nombre d'exécutions moyennées pour chaque mesure de temps de l'étude de convergence du PageRank et du Personalized PageRank par itération |
+| `-m`, `--push-n-runs` | `100` | Nombre d'exécutions moyennées pour chaque mesure de temps du Personalized PageRank par push depuis une seule source |
 | `-t`, `--tp-probability` | `0.1` | Probabilité de téléportation, dans ]0, 1] |
 | `-c`, `--convergence-finest-precision` | `1e-10` | Précision la plus fine de l'étude de convergence du PageRank et du Personalized PageRank par itération : une puissance de 10, au plus 0,1 |
 | `-p`, `--push-finest-precision` | `1e-4` | Précision la plus fine de l'étude de convergence du Personalized PageRank par push : une puissance de 10, au plus 0,1 |
