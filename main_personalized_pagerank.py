@@ -59,7 +59,7 @@ def main():
 
 	# 2. Sweepcut over its ranks: the community of the start vertex
 	start_time = time.perf_counter()
-	community, conductance = sweepcut(graph, ranks)
+	community, conductance = sweepcut(graph, degrees, ranks)
 	print(f"Sweepcut: {time.perf_counter() - start_time:.3f}s")
 	print(f"  community of {len(community)} vertices, conductance {conductance:.4e}")
 
