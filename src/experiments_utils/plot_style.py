@@ -2,6 +2,7 @@ from typing import Literal
 
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
+from matplotlib.typing import LegendLocType
 
 # Colors: chart surface, ink for title / labels
 SURFACE_COLOR = "#fcfcfb"
@@ -43,6 +44,7 @@ def style_axes(
 	ylabel: str,
 	title_fontsize: float = 12,
 	grid_axis: Literal["x", "y", "both"] = "both",
+	legend_loc: LegendLocType = "best",
 ):
 	"""Add the title, the axis labels and the legend (if some data have a label) of a plot, and make its grid and axes
 	recessive.
@@ -61,6 +63,8 @@ def style_axes(
 		Font size of the title, e.g. smaller for the subplots of a figure.
 	grid_axis : {"x", "y", "both"}, default "both"
 		Axes whose grid lines are drawn, e.g. "y" only for bars.
+	legend_loc : LegendLocType, default "best"
+		Location of the legend (see matplotlib legend 'loc'), e.g. "center right" to keep it off the curves.
 	"""
 	axes.set_facecolor(SURFACE_COLOR)
 	axes.set_title(title, color=TEXT_PRIMARY_COLOR, loc="left", fontsize=title_fontsize)
@@ -68,7 +72,7 @@ def style_axes(
 	axes.set_ylabel(ylabel, color=TEXT_SECONDARY_COLOR)
 	# No legend for unlabeled data, e.g. a single series named in the title
 	if axes.get_legend_handles_labels()[0]:
-		axes.legend(frameon=False, labelcolor=TEXT_PRIMARY_COLOR)
+		axes.legend(loc=legend_loc, frameon=False, labelcolor=TEXT_PRIMARY_COLOR)
 
 	# Recessive grid and axes: the data stands out
 	axes.grid(True, axis=grid_axis, which="major", color=TEXT_SECONDARY_COLOR, alpha=0.15, linewidth=0.6, zorder=0)

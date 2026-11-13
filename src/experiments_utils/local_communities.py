@@ -18,7 +18,6 @@ from src.experiments_utils.plot_style import (
 	SURFACE_COLOR,
 	TEXT_PRIMARY_COLOR,
 	TEXT_SECONDARY_COLOR,
-	create_figure,
 	style_axes,
 )
 
@@ -398,64 +397,3 @@ def plot_community(graph: csr_array, local_community: LocalCommunity, title: str
 	figure.suptitle(title, x=0.01, ha="left", fontsize=12, color=TEXT_PRIMARY_COLOR)
 	figure.savefig(filepath)
 	return True
-
-
-def plot_sizes_against_precision(
-	precisions: list[float],
-	support_sizes: dict[str, list[int]],
-	community_sizes: dict[str, list[int]],
-	colors: dict[str, str],
-	title: str,
-	filepath: str | Path,
-):
-	"""Plot, for each start vertex, the community size (solid, filled markers) and the support size (dashed, hollow
-	markers) against the precision (log-log scales), and save it as an image.
-
-	Parameters
-	----------
-	precisions : list[float]
-		Precisions (X axis), e.g. [1e-1, 1e-2, ...].
-	support_sizes : dict[str, list[int]]
-		Start vertex label -> number of vertices of non-null rank, for each precision (same order as 'precisions').
-	community_sizes : dict[str, list[int]]
-		Start vertex label -> number of vertices of the sweepcut community, for each precision. Same labels as
-		'support_sizes'.
-	colors : dict[str, str]
-		Start vertex label -> its color (see CURVE_COLORS). Same labels as 'support_sizes'.
-	title : str
-		Title of the plot.
-	filepath : str or Path
-		Image file to create, e.g. "local_communities_sizes.png".
-	"""
-	figure, axes = create_figure()
-
-	# Same color for the two curves of a start vertex: its support (dashed, large hollow markers) drawn first, then its
-	# community (solid, small filled markers) on top. When both sizes are equal (community = whole support), the filled
-	# marker stays visible inside the hollow one.
-	# Null sizes (e.g. empty support: start vertex never pushed) cannot be shown on a log scale: not drawn (NaN)
-	support_marker = {"marker": "o", "markersize": 10, "markerfacecolor": "none", "markeredgewidth": 1.5}
-	community_marker = {"marker": "o", "markersize": 5}
-	for label in support_sizes:
-		color = colors[label]
-		community = np.where(np.asarray(community_sizes[label]) > 0, community_sizes[label], np.nan)
-		support = np.where(np.asarray(support_sizes[label]) > 0, support_sizes[label], np.nan)
-		axes.plot(precisions, support, color=color, linewidth=1.5, linestyle="--", **support_marker)
-		axes.plot(precisions, community, color=color, linewidth=2, label=label, **community_marker)
-
-	# Legend entries for the two curve styles (empty plots: only shown in the legend)
-	axes.plot([], [], color=TEXT_SECONDARY_COLOR, linewidth=2, label="Sweepcut community S", **community_marker)
-	axes.plot(
-		[],
-		[],
-		color=TEXT_SECONDARY_COLOR,
-		linewidth=1.5,
-		linestyle="--",
-		label="PPR support (rank > 0)",
-		**support_marker,
-	)
-
-	axes.set_xscale("log")
-	axes.set_yscale("log")
-
-	style_axes(axes, title, "Precision", "Number of vertices")
-	figure.savefig(filepath)

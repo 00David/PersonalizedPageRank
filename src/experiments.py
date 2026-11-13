@@ -14,7 +14,6 @@ from src.experiments_utils.local_communities import (
 	mass_by_distance,
 	plot_community,
 	plot_distance_panels,
-	plot_sizes_against_precision,
 )
 from src.experiments_utils.pagerank_convergence import (
 	measure_approximate_ppr,
@@ -22,6 +21,7 @@ from src.experiments_utils.pagerank_convergence import (
 	plot_against_precision,
 )
 from src.experiments_utils.plot_style import CURVE_COLORS
+from src.experiments_utils.support_sizes import plot_support_sizes, read_support_sizes
 from src.load import load_graph
 from src.personalized_pagerank import personalized_pagerank_push
 from src.sweepcut import sweepcut
@@ -76,7 +76,9 @@ def run_all_experiments(
 	)
 
 	if directed:
-		print("Skipped approximate PPR (push) and local communities analysis: requires an undirected graph")
+		print(
+			"Skipped approximate PPR (push), support sizes and local communities analysis: requires an undirected graph"
+		)
 		print()
 	else:
 		analyze_personalized_pagerank_convergence_push(
@@ -88,6 +90,8 @@ def run_all_experiments(
 			graph=graph,
 			degrees=degrees,
 		)
+
+		analyze_support_sizes(output_folder)
 
 		analyze_local_communities(
 			input_file,
@@ -177,7 +181,7 @@ def analyze_convergence(
 	iteration.
 
 	Creates in output_folder/convergence:
-		- convergence.csv: iterations and mean time per (curve, precision).
+		- convergence.csv: iterations, mean time and support size per (curve, precision).
 		- convergence_time.png: computation time against the precision, one curve per PR / PPR.
 		- convergence_iterations.png: number of iterations against the precision, one curve per PR / PPR.
 	"""
@@ -224,7 +228,9 @@ def analyze_convergence(
 		times[label] = []
 		iterations_counts[label] = []
 		for precision in precisions:
-			mean_time, iterations = measure_pagerank_time(T, tp_probability, precision, n_runs_per_measure, vertex)
+			mean_time, iterations, support_size = measure_pagerank_time(
+				T, tp_probability, precision, n_runs_per_measure, vertex
+			)
 			times[label].append(mean_time)
 			iterations_counts[label].append(iterations)
 			csv_rows.append(
@@ -237,6 +243,7 @@ def analyze_convergence(
 					"precision": precision,
 					"iterations": iterations,
 					"mean_time_s": mean_time,
+					"support_size": support_size,
 				}
 			)
 			print(f"    precision {precision:.0e}: {iterations} iterations, {mean_time:.4f}s (mean)")
@@ -256,6 +263,7 @@ def analyze_convergence(
 				"precision",
 				"iterations",
 				"mean_time_s",
+				"support_size",
 			],
 		)
 		writer.writeheader()
@@ -313,7 +321,7 @@ def analyze_personalized_pagerank_convergence_push(
 	degree, as in analyze_convergence). Each time is the mean of m_runs_per_measure identical runs.
 
 	Creates in output_folder/push_convergence:
-		- push_convergence.csv: iterations and mean time per (start vertex, precision).
+		- push_convergence.csv: iterations, mean time and support size per (start vertex, precision).
 		- push_time.png: computation time against the precision, one curve per start vertex.
 		- push_iterations.png: number of iterations (pushes) against the precision, one curve per start vertex.
 	"""
@@ -358,7 +366,7 @@ def analyze_personalized_pagerank_convergence_push(
 		times[label] = []
 		iterations_counts[label] = []
 		for precision in precisions:
-			mean_time, iterations = measure_approximate_ppr(
+			mean_time, iterations, support_size = measure_approximate_ppr(
 				graph, degrees, vertex, precision, tp_probability, m_runs_per_measure
 			)
 			times[label].append(mean_time)
@@ -373,6 +381,7 @@ def analyze_personalized_pagerank_convergence_push(
 					"precision": precision,
 					"iterations": iterations,
 					"mean_time_s": mean_time,
+					"support_size": support_size,
 				}
 			)
 			print(f"    precision {precision:g}: {iterations} iterations, {mean_time:.6f}s (mean)")
@@ -417,6 +426,53 @@ def analyze_personalized_pagerank_convergence_push(
 	return
 
 
+SUPPORT_SIZES_SUBFOLDER = "support_sizes"
+SUPPORT_SIZES_FILENAME = "support_sizes.png"
+
+
+def analyze_support_sizes(output_folder: str):
+	"""Compare the support size (vertices of non-null rank) of the Personalized PageRank by power iteration and by push,
+	from the 4 start vertices, against the precision. Only reads the measures of analyze_convergence and
+	analyze_personalized_pagerank_convergence_push (to run before, on the same output_folder), on their common
+	precisions.
+
+	Creates in output_folder/support_sizes:
+		- support_sizes.png: support size against the precision, by power iteration (dotted) and by push (dashed).
+	"""
+	print()
+	print("Analyzing PPR support sizes (power iteration vs push)...")
+
+	power_iteration_sizes, colors, _, _ = read_support_sizes(
+		Path(output_folder) / CONVERGENCE_SUBFOLDER / CONVERGENCE_FILENAME
+	)
+	push_sizes, _, name, tp_probability = read_support_sizes(
+		Path(output_folder) / PUSH_CONVERGENCE_SUBFOLDER / PPR_CONVERGENCE_FILENAME
+	)
+
+	# Precisions measured by both, from the coarsest (e.g. 1e-1) to the finest
+	labels = list(push_sizes)
+	common_precisions = set.intersection(
+		*(set(sizes[label]) for sizes in (power_iteration_sizes, push_sizes) for label in labels)
+	)
+	precisions = sorted(common_precisions, reverse=True)
+
+	output_path = Path(output_folder) / SUPPORT_SIZES_SUBFOLDER
+	output_path.mkdir(parents=True, exist_ok=True)
+
+	support_filepath = output_path / SUPPORT_SIZES_FILENAME
+	plot_support_sizes(
+		precisions,
+		{label: [power_iteration_sizes[label][precision] for precision in precisions] for label in labels},
+		{label: [push_sizes[label][precision] for precision in precisions] for label in labels},
+		colors,
+		f"PPR support sizes: power iteration vs push\n({name}, teleportation probability {tp_probability:g})",
+		support_filepath,
+	)
+	print("Saved PPR support sizes plot in: " + str(support_filepath))
+	print()
+	return
+
+
 LOCAL_COMMUNITIES_SUBFOLDER = "local_communities"
 LOCAL_COMMUNITIES_FILENAME = "local_communities.csv"
 LOCAL_COMMUNITIES_SIZES_FILENAME = "local_communities_sizes.png"
@@ -438,7 +494,7 @@ def analyze_local_communities(
 
 	Creates in output_folder/local_communities:
 		- local_communities.csv: pushes, support, residual mass, community size and conductance per (vertex, precision).
-		- local_communities_sizes.png: community size (solid) and support size (dashed) against the precision.
+		- local_communities_sizes.png: community size against the precision.
 		- local_communities_distance.png: one subplot per start vertex: PPR mass at each distance from it, in and
 			outside its community, at the finest precision.
 		- local_communities_community-<position>.png: for each start vertex, drawing of its community and its
@@ -467,8 +523,7 @@ def analyze_local_communities(
 
 	start = time.perf_counter()
 
-	# Start vertex label -> its support / community size for each precision
-	support_sizes: dict[str, list[int]] = {}
+	# Start vertex label -> its community size for each precision
 	community_sizes: dict[str, list[int]] = {}
 	# Start vertex position -> its local community at the finest precision
 	local_communities: dict[str, LocalCommunity] = {}
@@ -478,7 +533,6 @@ def analyze_local_communities(
 		label = f"Vertex having degree {degrees[vertex]} ({position})"
 		print(f"  {label}:")
 
-		support_sizes[label] = []
 		community_sizes[label] = []
 		for precision in precisions:
 			ranks, residuals, pushes = personalized_pagerank_push(graph, degrees, vertex, precision, tp_probability)
@@ -486,7 +540,6 @@ def analyze_local_communities(
 			# Empty support (start vertex never pushed: 1 < precision * its degree): no sweep set, undefined conductance
 			community, conductance = sweepcut(graph, degrees, ranks) if support.any() else ([], float("nan"))
 
-			support_sizes[label].append(int(support.sum()))
 			community_sizes[label].append(len(community))
 			csv_rows.append(
 				{
@@ -533,13 +586,14 @@ def analyze_local_communities(
 	parameters = f"{name}, teleportation probability {tp_probability:g}"
 
 	sizes_filepath = output_path / LOCAL_COMMUNITIES_SIZES_FILENAME
-	plot_sizes_against_precision(
+	plot_against_precision(
 		precisions,
-		support_sizes,
 		community_sizes,
 		{local_community.label: local_community.color for local_community in local_communities.values()},
-		f"Local community and PPR support sizes ({parameters})",
-		sizes_filepath,
+		f"Sweepcut community size |S| ({parameters})",
+		"Number of vertices",
+		log_y=True,
+		filepath=sizes_filepath,
 	)
 	print("Saved local communities sizes plot in: " + str(sizes_filepath))
 
@@ -575,8 +629,9 @@ def analyze_local_communities(
 
 if __name__ == "__main__":
 	# analyze_degrees("data/dblp-undirected.txt", "results")
-	# analyze_convergence("data/dblp-undirected.txt", "results", 10, 0.1)
-	analyze_personalized_pagerank_convergence_push("data/dblp-undirected.txt", "results", 30, 0.1)
+	analyze_convergence("data/dblp-undirected.txt", "results", 10, 0.1)
+	# analyze_personalized_pagerank_convergence_push("data/dblp-undirected.txt", "results", 30, 0.1)
 	# analyze_local_communities("data/dblp-undirected.txt", "results", 0.1)
+	# analyze_support_sizes("results")
 
-	# run_all_experiments("data/dblp-undirected.txt", "results", 10, 10, 0.1)
+	# run_all_experiments("data/dblp-undirected.txt", "results", 10, 30, 0.1)

@@ -12,7 +12,7 @@ from src.personalized_pagerank import personalized_pagerank, personalized_pagera
 
 def measure_pagerank_time(
 	T: csr_array, tp_probability: float, precision: float, n_runs: int, start: int | None = None
-) -> tuple[float, int]:
+) -> tuple[float, int, int]:
 	"""Measure the mean computation time of the PageRank vector (power iteration), over several identical runs.
 
 	Parameters
@@ -31,22 +31,25 @@ def measure_pagerank_time(
 
 	Returns
 	-------
-	tuple[float, int]
-		Returns the pair made of:
+	tuple[float, int, int]
+		Returns the triple made of:
 			- The mean computation time, in seconds.
 			- The number of pagerank iterations (the same for every run).
+			- The support size: number of vertices of non-null rank (the same for every run).
 	"""
 	total_time = 0.0
 	iterations = 0
+	ranks = np.zeros(0)
 	for _ in range(n_runs):
 		start_time = time.perf_counter()
 		if start is None:
-			_, iterations = pagerank(T, tp_probability, precision)
+			ranks, iterations = pagerank(T, tp_probability, precision)
 		else:
-			_, iterations = personalized_pagerank(T, start, tp_probability, precision)
+			ranks, iterations = personalized_pagerank(T, start, tp_probability, precision)
 		total_time += time.perf_counter() - start_time
 
-	return total_time / n_runs, iterations
+	# Not included in the time
+	return total_time / n_runs, iterations, int(np.count_nonzero(ranks))
 
 
 def measure_approximate_ppr(
@@ -56,7 +59,7 @@ def measure_approximate_ppr(
 	precision: float,
 	tp_probability: float,
 	n_runs: int,
-) -> tuple[float, int]:
+) -> tuple[float, int, int]:
 	"""Measure the mean computation time of the approximate Personalized PageRank (push), over several identical runs.
 
 	Parameters
@@ -76,19 +79,22 @@ def measure_approximate_ppr(
 
 	Returns
 	-------
-	tuple[float, int]
-		Returns the pair made of:
+	tuple[float, int, int]
+		Returns the triple made of:
 			- The mean computation time, in seconds.
 			- The number of iterations (pushes, the same for every run).
+			- The support size: number of vertices of non-null rank (the same for every run).
 	"""
 	total_time = 0.0
 	iterations = 0
+	ranks = np.zeros(0)
 	for _ in range(n_runs):
 		start_time = time.perf_counter()
-		_, _, iterations = personalized_pagerank_push(graph, degrees, start, precision, tp_probability)
+		ranks, _, iterations = personalized_pagerank_push(graph, degrees, start, precision, tp_probability)
 		total_time += time.perf_counter() - start_time
 
-	return total_time / n_runs, iterations
+	# Not included in the time
+	return total_time / n_runs, iterations, int(np.count_nonzero(ranks))
 
 
 def plot_against_precision(
@@ -131,6 +137,8 @@ def plot_against_precision(
 		axes.plot(precisions, shown_values, color=colors[label], linewidth=2, marker="o", markersize=5, label=label)
 
 	axes.set_xscale("log")
+	# Inverted: from the coarsest precision (e.g. 1e-1) on the left to the finest on the right
+	axes.invert_xaxis()
 	if log_y:
 		axes.set_yscale("log")
 	else:

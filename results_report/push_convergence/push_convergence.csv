@@ -1,25 +1,25 @@
-graph,curve,start_vertex,degree,tp_probability,precision,iterations,mean_time_s
-dblp-undirected,PPR from vertex having degree 343 (max degree),22804,343,0.1,0.1,0,0.0001380889666506846
-dblp-undirected,PPR from vertex having degree 343 (max degree),22804,343,0.1,0.01,0,0.00015337070001351095
-dblp-undirected,PPR from vertex having degree 343 (max degree),22804,343,0.1,0.001,2,0.0001653133666801902
-dblp-undirected,PPR from vertex having degree 343 (max degree),22804,343,0.1,0.0001,343,0.002183638233320077
-dblp-undirected,PPR from vertex having degree 343 (max degree),22804,343,0.1,1e-05,7018,0.03860398876666598
-dblp-undirected,PPR from vertex having degree 343 (max degree),22804,343,0.1,1e-06,79293,0.4173512386666592
-dblp-undirected,PPR from vertex having degree 7 (3rd quartile degree),161822,7,0.1,0.1,1,0.00013583423335603584
-dblp-undirected,PPR from vertex having degree 7 (3rd quartile degree),161822,7,0.1,0.01,46,0.0005060528333312201
-dblp-undirected,PPR from vertex having degree 7 (3rd quartile degree),161822,7,0.1,0.001,262,0.0016579388666438414
-dblp-undirected,PPR from vertex having degree 7 (3rd quartile degree),161822,7,0.1,0.0001,1240,0.006374797433333394
-dblp-undirected,PPR from vertex having degree 7 (3rd quartile degree),161822,7,0.1,1e-05,6501,0.0336533212333355
-dblp-undirected,PPR from vertex having degree 7 (3rd quartile degree),161822,7,0.1,1e-06,39872,0.19888668423331335
-dblp-undirected,PPR from vertex having degree 4 (median degree),81324,4,0.1,0.1,2,0.0001439428333393759
-dblp-undirected,PPR from vertex having degree 4 (median degree),81324,4,0.1,0.01,9,0.00017343720001008477
-dblp-undirected,PPR from vertex having degree 4 (median degree),81324,4,0.1,0.001,124,0.0009316422999897137
-dblp-undirected,PPR from vertex having degree 4 (median degree),81324,4,0.1,0.0001,1135,0.006290734066669757
-dblp-undirected,PPR from vertex having degree 4 (median degree),81324,4,0.1,1e-05,7935,0.04111490920002628
-dblp-undirected,PPR from vertex having degree 4 (median degree),81324,4,0.1,1e-06,61353,0.3109176951666389
-dblp-undirected,PPR from vertex having degree 2 (1st quartile degree),216922,2,0.1,0.1,5,0.00015406643336367173
-dblp-undirected,PPR from vertex having degree 2 (1st quartile degree),216922,2,0.1,0.01,22,0.0002498988999680781
-dblp-undirected,PPR from vertex having degree 2 (1st quartile degree),216922,2,0.1,0.001,267,0.0016367617333420033
-dblp-undirected,PPR from vertex having degree 2 (1st quartile degree),216922,2,0.1,0.0001,1531,0.008049392000005658
-dblp-undirected,PPR from vertex having degree 2 (1st quartile degree),216922,2,0.1,1e-05,7856,0.0393701938667012
-dblp-undirected,PPR from vertex having degree 2 (1st quartile degree),216922,2,0.1,1e-06,40007,0.20027022159997615
+graph,curve,start_vertex,degree,tp_probability,precision,iterations,mean_time_s,support_size
+dblp-undirected,PPR from vertex having degree 343 (max degree),22804,343,0.1,0.1,0,0.00015207743338881605,0
+dblp-undirected,PPR from vertex having degree 343 (max degree),22804,343,0.1,0.01,0,0.00015332946671454313,0
+dblp-undirected,PPR from vertex having degree 343 (max degree),22804,343,0.1,0.001,2,0.0001538323333685791,1
+dblp-undirected,PPR from vertex having degree 343 (max degree),22804,343,0.1,0.0001,343,0.00199452166671108,151
+dblp-undirected,PPR from vertex having degree 343 (max degree),22804,343,0.1,1e-05,7018,0.04247507073335631,1802
+dblp-undirected,PPR from vertex having degree 343 (max degree),22804,343,0.1,1e-06,79293,0.4429675413333219,12743
+dblp-undirected,PPR from vertex having degree 7 (3rd quartile degree),161822,7,0.1,0.1,1,0.00014406476681566954,1
+dblp-undirected,PPR from vertex having degree 7 (3rd quartile degree),161822,7,0.1,0.01,46,0.0003706632999940969,11
+dblp-undirected,PPR from vertex having degree 7 (3rd quartile degree),161822,7,0.1,0.001,262,0.0017252447664456365,31
+dblp-undirected,PPR from vertex having degree 7 (3rd quartile degree),161822,7,0.1,0.0001,1240,0.006327043866561629,150
+dblp-undirected,PPR from vertex having degree 7 (3rd quartile degree),161822,7,0.1,1e-05,6501,0.035824136566589004,826
+dblp-undirected,PPR from vertex having degree 7 (3rd quartile degree),161822,7,0.1,1e-06,39872,0.22625232789996516,4496
+dblp-undirected,PPR from vertex having degree 4 (median degree),81324,4,0.1,0.1,2,0.00015220106652122923,1
+dblp-undirected,PPR from vertex having degree 4 (median degree),81324,4,0.1,0.01,9,0.00021421196682543572,4
+dblp-undirected,PPR from vertex having degree 4 (median degree),81324,4,0.1,0.001,124,0.0012431688331465314,31
+dblp-undirected,PPR from vertex having degree 4 (median degree),81324,4,0.1,0.0001,1135,0.006412321166559802,199
+dblp-undirected,PPR from vertex having degree 4 (median degree),81324,4,0.1,1e-05,7935,0.04381815093329351,1367
+dblp-undirected,PPR from vertex having degree 4 (median degree),81324,4,0.1,1e-06,61353,0.3480399236332232,10225
+dblp-undirected,PPR from vertex having degree 2 (1st quartile degree),216922,2,0.1,0.1,5,0.000165906533341816,2
+dblp-undirected,PPR from vertex having degree 2 (1st quartile degree),216922,2,0.1,0.01,22,0.0002475141999942328,5
+dblp-undirected,PPR from vertex having degree 2 (1st quartile degree),216922,2,0.1,0.001,267,0.0016441905333825465,43
+dblp-undirected,PPR from vertex having degree 2 (1st quartile degree),216922,2,0.1,0.0001,1531,0.008583656833131196,197
+dblp-undirected,PPR from vertex having degree 2 (1st quartile degree),216922,2,0.1,1e-05,7856,0.041715767766557596,864
+dblp-undirected,PPR from vertex having degree 2 (1st quartile degree),216922,2,0.1,1e-06,40007,0.21251442180006658,4590

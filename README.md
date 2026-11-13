@@ -35,7 +35,7 @@ Si pas d'arguments, lance sur `data/dblp-undirected.txt` avec les options par d�
 Exemple :
 
 ```bash
-./run_experiments.sh data/dblp-undirected.txt -n 5 -m 20 -t 0.1
+./run_experiments.sh data/dblp-undirected.txt -n 5 -m 10 -t 0.1
 ```
 
 Pour obtenir les mêmes mesures que dans notre rapport (résultats mis par défaut dans le répertoire `results`):
@@ -87,20 +87,24 @@ python main.py data/dblp-undirected.txt -t 0.1 -n 5 -i 1e-8
 Dans le dossier des résultats, un sous-dossier par étude :
 
 - `degrees/degree_distribution.png` : distribution des degrés du graphe.
-- `convergence/` (`convergence.csv`, `convergence_time.png`, `convergence_iterations.png`) : temps de calcul et
-  nombre d'itérations en fonction de la précision, pour le PageRank et pour le Personalized PageRank (power iteration) depuis 4 sources : les sommets de degré maximal, du 3e quartile, médian et du 1er quartile.
-- `push_convergence/` (`push_convergence.csv`, `push_time.png`, `push_iterations.png`) : temps de calcul et nombre
-  de pushes du Personalized PageRank par push en fonction de la précision, depuis les 4 mêmes sources.
+- `convergence/` (`convergence.csv`, `convergence_time.png`, `convergence_iterations.png`) : temps de calcul,
+  nombre d'itérations (et taille du support dans le CSV) en fonction de la précision, pour le PageRank et pour le Personalized PageRank (power iteration) depuis 4 sources : les sommets de degré maximal, du 3e quartile, médian et du 1er quartile.
+- `push_convergence/` (`push_convergence.csv`, `push_time.png`, `push_iterations.png`) : temps de calcul, nombre
+  de pushes (et taille du support dans le CSV) du Personalized PageRank par push en fonction de la précision,
+  depuis les 4 mêmes sources.
+- `support_sizes/support_sizes.png` : taille du support (sommets de rang non nul) du Personalized PageRank par
+  itération et par push en fonction de la précision, depuis les 4 mêmes sources. Construit uniquement à partir de
+  `convergence.csv` et `push_convergence.csv`, sur leurs précisions communes.
 - `local_communities/` : communauté locale trouvée par sweepcut sur le Personalized PageRank par push, depuis les 4
   mêmes sources :
   - `local_communities.csv` : nombre de pushes, taille du support, masse résiduelle, taille et conductance de la
     communauté, pour chaque (source, précision) ;
-  - `local_communities_sizes.png` : tailles de la communauté et du support du PPR en fonction de la précision ;
+  - `local_communities_sizes.png` : taille de la communauté en fonction de la précision ;
   - `local_communities_distance.png` : un sous-graphique par source, masse du PPR à chaque distance de la source,
     dans et hors de la communauté, à la précision la plus fine ;
   - `local_communities_community-<position>.png` : pour chaque source, dessin de la communauté et de ses voisins, à côté de son sous-graphique de `local_communities_distance.png`. Non produit si la communauté est vide ou s'il y a plus de 500 sommets à dessiner.
 
-**Les études de la convergence du PPR par push et des communautés locales nécessitent un graphe non dirigé** : elles sont sautées si le graphe est dirigé.
+**Les études de la convergence du PPR par push, des tailles de support et des communautés locales nécessitent un graphe non dirigé** : elles sont sautées si le graphe est dirigé.
 
 Les textes des figures sont en anglais.
 
