@@ -20,7 +20,6 @@ from src.experiments_utils.pagerank_convergence import (
 	measure_approximate_ppr,
 	measure_pagerank_time,
 	plot_against_precision,
-	sample_start_vertices,
 )
 from src.experiments_utils.plot_style import CURVE_COLORS
 from src.load import load_graph
@@ -29,28 +28,24 @@ from src.sweepcut import sweepcut
 
 # Default number of runs averaged for each time measure from a single start vertex
 DEFAULT_POWER_ITERATION_N_RUNS = 1
-DEFAULT_PUSH_N_RUNS = 100
+DEFAULT_PUSH_M_RUNS = 30
 
 # Default teleportation probability of every experiment
 DEFAULT_TP_PROBABILITY = 0.1
 
 # Default finest precision of each experiment
-DEFAULT_CONVERGENCE_FINEST_PRECISION = 1e-10
-DEFAULT_PUSH_FINEST_PRECISION = 1e-4
+DEFAULT_POWER_ITERATION_FINEST_PRECISION = 1e-10
+DEFAULT_PUSH_FINEST_PRECISION = 1e-6
 DEFAULT_LOCAL_COMMUNITIES_FINEST_PRECISION = 1e-6
-
-# Random start vertices of the push PPR mean curve (fixed seed: same vertices on every run)
-N_START_VERTICES = 1000
-START_VERTICES_SEED = 0
 
 
 def run_all_experiments(
 	input_file: str,
 	output_folder: str,
 	power_iteration_n_runs: int = DEFAULT_POWER_ITERATION_N_RUNS,
-	push_n_runs: int = DEFAULT_PUSH_N_RUNS,
+	push_m_runs: int = DEFAULT_PUSH_M_RUNS,
 	tp_probability: float = DEFAULT_TP_PROBABILITY,
-	convergence_finest_precision: float = DEFAULT_CONVERGENCE_FINEST_PRECISION,
+	power_iteration_finest_precision: float = DEFAULT_POWER_ITERATION_FINEST_PRECISION,
 	push_finest_precision: float = DEFAULT_PUSH_FINEST_PRECISION,
 	local_communities_finest_precision: float = DEFAULT_LOCAL_COMMUNITIES_FINEST_PRECISION,
 ):
@@ -58,7 +53,7 @@ def run_all_experiments(
 	finest precision (see precisions_up_to).
 
 	Each time measure is averaged over power_iteration_n_runs runs for the PR / PPR (power iteration) convergence, and
-	over push_n_runs runs for the approximate PPR (push) convergence from a single start vertex."""
+	over push_m_runs runs for the approximate PPR (push) convergence from a single start vertex."""
 	print("Running all experiments...")
 
 	graph = load_graph(input_file)
@@ -75,7 +70,7 @@ def run_all_experiments(
 		output_folder,
 		power_iteration_n_runs,
 		tp_probability,
-		convergence_finest_precision,
+		power_iteration_finest_precision,
 		graph=graph,
 		degrees=degrees,
 	)
@@ -87,12 +82,11 @@ def run_all_experiments(
 		analyze_personalized_pagerank_convergence_push(
 			input_file,
 			output_folder,
-			push_n_runs,
+			push_m_runs,
 			tp_probability,
 			push_finest_precision,
 			graph=graph,
 			degrees=degrees,
-			start_vertices=sample_start_vertices(graph, N_START_VERTICES, START_VERTICES_SEED),
 		)
 
 		analyze_local_communities(
@@ -174,7 +168,7 @@ def analyze_convergence(
 	output_folder: str,
 	n_runs_per_measure: int = DEFAULT_POWER_ITERATION_N_RUNS,
 	tp_probability: float = DEFAULT_TP_PROBABILITY,
-	finest_precision: float = DEFAULT_CONVERGENCE_FINEST_PRECISION,
+	finest_precision: float = DEFAULT_POWER_ITERATION_FINEST_PRECISION,
 	graph: csr_array | None = None,
 	degrees: npt.NDArray[np.int64] | None = None,
 ):
@@ -308,21 +302,20 @@ PPR_ITERATIONS_FILENAME = "push_iterations.png"
 def analyze_personalized_pagerank_convergence_push(
 	input_file: str,
 	output_folder: str,
-	n_runs_per_measure: int = DEFAULT_PUSH_N_RUNS,
+	m_runs_per_measure: int = DEFAULT_PUSH_M_RUNS,
 	tp_probability: float = DEFAULT_TP_PROBABILITY,
 	finest_precision: float = DEFAULT_PUSH_FINEST_PRECISION,
 	graph: csr_array | None = None,
 	degrees: npt.NDArray[np.int64] | None = None,
-	start_vertices: list[int] | None = None,
 ):
 	"""Analyze the convergence of the approximate Personalized PageRank (push, undirected graph only) against the
-	precision (powers of 10 down to finest_precision): mean over random start vertices, and from 4 start vertices (max,
-	3rd quartile, median and 1st quartile degree, as in analyze_convergence).
+	precision (powers of 10 down to finest_precision), from 4 start vertices (max, 3rd quartile, median and 1st quartile
+	degree, as in analyze_convergence). Each time is the mean of m_runs_per_measure identical runs.
 
 	Creates in output_folder/push_convergence:
-		- push_convergence.csv: mean iterations and mean time per (curve, precision).
-		- push_time.png: computation time against the precision, one curve per mean / start vertex.
-		- push_iterations.png: number of iterations (pushes) against the precision, one curve per mean / start vertex.
+		- push_convergence.csv: iterations and mean time per (start vertex, precision).
+		- push_time.png: computation time against the precision, one curve per start vertex.
+		- push_iterations.png: number of iterations (pushes) against the precision, one curve per start vertex.
 	"""
 	if graph is None:
 		graph = load_graph(input_file)
@@ -333,9 +326,6 @@ def analyze_personalized_pagerank_convergence_push(
 
 	if degrees is None:
 		degrees = compute_degrees(graph, False)
-
-	if start_vertices is None:
-		start_vertices = sample_start_vertices(graph, N_START_VERTICES, START_VERTICES_SEED)
 
 	name = Path(input_file).stem
 
@@ -349,43 +339,43 @@ def analyze_personalized_pagerank_convergence_push(
 
 	start = time.perf_counter()
 
-	# Curve label -> its start vertices and number of runs per start vertex
-	mean_label = f"Mean over {len(start_vertices)} random start vertices"
-	curves: dict[str, tuple[list[int], int]] = {mean_label: (start_vertices, 1)}
+	# Curve label -> its start vertex
+	curves: dict[str, int] = {}
 	# Curve label -> its color
-	colors: dict[str, str] = {mean_label: CURVE_COLORS["random start vertices"]}
+	colors: dict[str, str] = {}
 	for position, vertex in _start_vertices_by_degree(degrees).items():
 		label = f"PPR from vertex having degree {degrees[vertex]} ({position})"
-		curves[label] = ([vertex], n_runs_per_measure)
+		curves[label] = vertex
 		colors[label] = CURVE_COLORS[position]
 
 	# Curve label -> its mean time / number of iterations for each precision, for the plots
 	times: dict[str, list[float]] = {}
-	iterations_counts: dict[str, list[float]] = {}
+	iterations_counts: dict[str, list[int]] = {}
 
 	csv_rows: list[dict[str, str | int | float]] = []
-	for label, (starts, n_runs) in curves.items():
+	for label, vertex in curves.items():
 		print(f"  {label}:")
 		times[label] = []
 		iterations_counts[label] = []
 		for precision in precisions:
-			mean_time, mean_iterations = measure_approximate_ppr(graph, starts, precision, tp_probability, n_runs)
+			mean_time, iterations = measure_approximate_ppr(
+				graph, degrees, vertex, precision, tp_probability, m_runs_per_measure
+			)
 			times[label].append(mean_time)
-			iterations_counts[label].append(mean_iterations)
-			single_start = len(starts) == 1
+			iterations_counts[label].append(iterations)
 			csv_rows.append(
 				{
 					"graph": name,
 					"curve": label,
-					"start_vertex": starts[0] if single_start else "",
-					"degree": int(degrees[starts[0]]) if single_start else "",
+					"start_vertex": vertex,
+					"degree": int(degrees[vertex]),
 					"tp_probability": tp_probability,
 					"precision": precision,
-					"mean_iterations": mean_iterations,
+					"iterations": iterations,
 					"mean_time_s": mean_time,
 				}
 			)
-			print(f"    precision {precision:g}: {mean_iterations:.1f} iterations, {mean_time:.6f}s (mean)")
+			print(f"    precision {precision:g}: {iterations} iterations, {mean_time:.6f}s (mean)")
 
 	print(f"  done ({time.perf_counter() - start:.2f}s)")
 
@@ -586,7 +576,7 @@ def analyze_local_communities(
 if __name__ == "__main__":
 	# analyze_degrees("data/dblp-undirected.txt", "results")
 	# analyze_convergence("data/dblp-undirected.txt", "results", 10, 0.1)
-	# analyze_personalized_pagerank_convergence_push("data/dblp-undirected.txt", "results", 100, 0.1)
+	analyze_personalized_pagerank_convergence_push("data/dblp-undirected.txt", "results", 30, 0.1)
 	# analyze_local_communities("data/dblp-undirected.txt", "results", 0.1)
 
-	run_all_experiments("data/dblp-undirected.txt", "results", 10, 10, 0.1)
+	# run_all_experiments("data/dblp-undirected.txt", "results", 10, 10, 0.1)

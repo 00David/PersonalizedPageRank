@@ -42,10 +42,10 @@ Pour obtenir les mêmes mesures que dans notre rapport (résultats mis par défa
 ```bash
 ./run_experiments.sh data/dblp-undirected.txt \
 	--power-iteration-n-runs 10 \
-	--push-n-runs 1000 \
+	--push-m-runs 30 \
 	--tp-probability 0.1 \
-	--convergence-finest-precision 1e-10 \
-	--push-finest-precision 1e-4 \
+	--power-iteration-finest-precision 1e-10 \
+	--push-finest-precision 1e-6 \
 	--local-communities-finest-precision 1e-6
 ```
 
@@ -53,10 +53,10 @@ Pour obtenir les mêmes mesures que dans notre rapport (résultats mis par défa
 
 ```bash
 # Avec uv
-uv run main.py <input_file> [-o results] [-n 1] [-m 100] [-t 0.1] [-c 1e-10] [-p 1e-4] [-l 1e-6]
+uv run main.py <input_file> [-o results] [-n 1] [-m 30] [-t 0.1] [-i 1e-10] [-p 1e-6] [-l 1e-6]
 
 # Sans uv
-python main.py <input_file> [-o results] [-n 1] [-m 100] [-t 0.1] [-c 1e-10] [-p 1e-4] [-l 1e-6]
+python main.py <input_file> [-o results] [-n 1] [-m 30] [-t 0.1] [-i 1e-10] [-p 1e-6] [-l 1e-6]
 ```
 
 | Option | Défaut | Signification |
@@ -64,10 +64,10 @@ python main.py <input_file> [-o results] [-n 1] [-m 100] [-t 0.1] [-c 1e-10] [-p
 | `input_file` | (obligatoire) | Fichier du graphe, dirigé ou non dirigé (voir Fichiers de graphes) |
 | `-o`, `--output-folder` | `results` | Dossier des résultats |
 | `-n`, `--power-iteration-n-runs` | `1` | Nombre d'exécutions moyennées pour chaque mesure de temps de l'étude de convergence du PageRank et du Personalized PageRank par itération |
-| `-m`, `--push-n-runs` | `100` | Nombre d'exécutions moyennées pour chaque mesure de temps du Personalized PageRank par push depuis une seule source |
+| `-m`, `--push-m-runs` | `30` | Nombre d'exécutions moyennées pour chaque mesure de temps du Personalized PageRank par push depuis une seule source |
 | `-t`, `--tp-probability` | `0.1` | Probabilité de téléportation, dans ]0, 1] |
-| `-c`, `--convergence-finest-precision` | `1e-10` | Précision la plus fine de l'étude de convergence du PageRank et du Personalized PageRank par itération : une puissance de 10, au plus 0,1 |
-| `-p`, `--push-finest-precision` | `1e-4` | Précision la plus fine de l'étude de convergence du Personalized PageRank par push : une puissance de 10, au plus 0,1 |
+| `-i`, `--power-iteration-finest-precision` | `1e-10` | Précision la plus fine de l'étude de convergence du PageRank et du Personalized PageRank par itération : une puissance de 10, au plus 0,1 |
+| `-p`, `--push-finest-precision` | `1e-6` | Précision la plus fine de l'étude de convergence du Personalized PageRank par push : une puissance de 10, au plus 0,1 |
 | `-l`, `--local-communities-finest-precision` | `1e-6` | Précision la plus fine de l'étude des communautés locales : une puissance de 10, au plus 0,1 |
 
 Chaque étude utilise les précisions 1e-1, 1e-2, ... jusqu'à sa précision la plus fine.
@@ -76,10 +76,10 @@ Exemple :
 
 ```bash
 # Avec uv
-uv run main.py data/dblp-undirected.txt -t 0.1 -n 5 -c 1e-8
+uv run main.py data/dblp-undirected.txt -t 0.1 -n 5 -i 1e-8
 
 # Sans uv
-python main.py data/dblp-undirected.txt -t 0.1 -n 5 -c 1e-8
+python main.py data/dblp-undirected.txt -t 0.1 -n 5 -i 1e-8
 ```
 
 ### Résultats produits
@@ -90,8 +90,7 @@ Dans le dossier des résultats, un sous-dossier par étude :
 - `convergence/` (`convergence.csv`, `convergence_time.png`, `convergence_iterations.png`) : temps de calcul et
   nombre d'itérations en fonction de la précision, pour le PageRank et pour le Personalized PageRank (power iteration) depuis 4 sources : les sommets de degré maximal, du 3e quartile, médian et du 1er quartile.
 - `push_convergence/` (`push_convergence.csv`, `push_time.png`, `push_iterations.png`) : temps de calcul et nombre
-  de pushes du Personalized PageRank par push en fonction de la précision, en moyenne sur 1000 sources tirées au
-  hasard (une exécution chacune), et depuis les 4 mêmes sources.
+  de pushes du Personalized PageRank par push en fonction de la précision, depuis les 4 mêmes sources.
 - `local_communities/` : communauté locale trouvée par sweepcut sur le Personalized PageRank par push, depuis les 4
   mêmes sources :
   - `local_communities.csv` : nombre de pushes, taille du support, masse résiduelle, taille et conductance de la

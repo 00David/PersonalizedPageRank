@@ -2,9 +2,9 @@ import time
 from pathlib import Path
 
 import numpy as np
+import numpy.typing as npt
 from scipy.sparse import csr_array
 
-from src.common import compute_degrees
 from src.experiments_utils.plot_style import create_figure, style_axes
 from src.pagerank import pagerank
 from src.personalized_pagerank import personalized_pagerank, personalized_pagerank_push
@@ -49,69 +49,46 @@ def measure_pagerank_time(
 	return total_time / n_runs, iterations
 
 
-def sample_start_vertices(graph: csr_array, n_vertices: int, seed: int) -> list[int]:
-	"""Draw start vertices uniformly at random, without replacement, among the vertices having at least one neighbor.
-
-	Parameters
-	----------
-	graph : csr_array
-		Adjacency matrix of shape (n, n); CSR format.
-	n_vertices : int
-		Number of vertices to draw. If the graph has fewer candidates, all of them are returned.
-	seed : int
-		Seed of the random generator: the same seed gives the same vertices.
-
-	Returns
-	-------
-	list[int]
-		Indices of the drawn vertices.
-	"""
-	# Vertices with an empty CSR row have no neighbor: personalized_pagerank_push rejects them
-	candidates = np.flatnonzero(np.diff(graph.indptr) > 0)
-	rng = np.random.default_rng(seed)
-	return rng.choice(candidates, size=min(n_vertices, len(candidates)), replace=False).tolist()
-
-
 def measure_approximate_ppr(
-	graph: csr_array, starts: list[int], precision: float, tp_probability: float, n_runs: int = 1
-) -> tuple[float, float]:
-	"""Measure the mean computation time and number of iterations of the approximate Personalized PageRank,
-	over several start vertices and several identical runs per start vertex.
+	graph: csr_array,
+	degrees: npt.NDArray[np.int64],
+	start: int,
+	precision: float,
+	tp_probability: float,
+	n_runs: int,
+) -> tuple[float, int]:
+	"""Measure the mean computation time of the approximate Personalized PageRank (push), over several identical runs.
 
 	Parameters
 	----------
 	graph : csr_array
 		Adjacency matrix of shape (n, n) of an undirected graph; CSR format.
-	starts : list[int]
-		Start vertices, each having at least one neighbor (see sample_start_vertices).
+	degrees : npt.NDArray[np.int64]
+		Degree of every vertex (see compute_degrees). Not included in the time.
+	start : int
+		Start vertex, having at least one neighbor.
 	precision : float
 		Residual threshold per degree (see personalized_pagerank_push).
 	tp_probability : float
 		Probability of teleporting instead of following an edge. Must be in ]0, 1].
-	n_runs : int, default 1
-		Number of runs per start vertex, e.g. more than 1 for few start vertices (shorter, noisier times).
+	n_runs : int
+		Number of runs, the time is their mean.
 
 	Returns
 	-------
-	tuple[float, float]
+	tuple[float, int]
 		Returns the pair made of:
-			- The mean computation time of one call, in seconds, over the start vertices and runs.
-			- The mean number of iterations (pushes) over the start vertices (the same for every run).
+			- The mean computation time, in seconds.
+			- The number of iterations (pushes, the same for every run).
 	"""
-	# Computed once for all the calls, not included in the time
-	degrees = compute_degrees(graph, False)
-
 	total_time = 0.0
-	total_iterations = 0
-	for start in starts:
-		iterations = 0
-		for _ in range(n_runs):
-			start_time = time.perf_counter()
-			_, _, iterations = personalized_pagerank_push(graph, degrees, start, precision, tp_probability)
-			total_time += time.perf_counter() - start_time
-		total_iterations += iterations
+	iterations = 0
+	for _ in range(n_runs):
+		start_time = time.perf_counter()
+		_, _, iterations = personalized_pagerank_push(graph, degrees, start, precision, tp_probability)
+		total_time += time.perf_counter() - start_time
 
-	return total_time / (len(starts) * n_runs), total_iterations / len(starts)
+	return total_time / n_runs, iterations
 
 
 def plot_against_precision(

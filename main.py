@@ -1,11 +1,11 @@
 import argparse
 
 from src.experiments import (
-	DEFAULT_CONVERGENCE_FINEST_PRECISION,
 	DEFAULT_LOCAL_COMMUNITIES_FINEST_PRECISION,
+	DEFAULT_POWER_ITERATION_FINEST_PRECISION,
 	DEFAULT_POWER_ITERATION_N_RUNS,
 	DEFAULT_PUSH_FINEST_PRECISION,
-	DEFAULT_PUSH_N_RUNS,
+	DEFAULT_PUSH_M_RUNS,
 	DEFAULT_TP_PROBABILITY,
 	precisions_up_to,
 	run_all_experiments,
@@ -41,9 +41,9 @@ def parse_arguments() -> argparse.Namespace:
 	)
 	parser.add_argument(
 		"-m",
-		"--push-n-runs",
+		"--push-m-runs",
 		type=int,
-		default=DEFAULT_PUSH_N_RUNS,
+		default=DEFAULT_PUSH_M_RUNS,
 		help="runs averaged for each time measure of the approximate PPR (push) from a single start vertex",
 	)
 	parser.add_argument(
@@ -54,10 +54,10 @@ def parse_arguments() -> argparse.Namespace:
 		help="teleportation probability, in ]0, 1]",
 	)
 	parser.add_argument(
-		"-c",
-		"--convergence-finest-precision",
+		"-i",
+		"--power-iteration-finest-precision",
 		type=finest_precision,
-		default=DEFAULT_CONVERGENCE_FINEST_PRECISION,
+		default=DEFAULT_POWER_ITERATION_FINEST_PRECISION,
 		help="finest precision of the PR / PPR (power iteration) convergence: a power of 10",
 	)
 	parser.add_argument(
@@ -83,9 +83,9 @@ def main():
 		arguments.input_file,
 		arguments.output_folder,
 		arguments.power_iteration_n_runs,
-		arguments.push_n_runs,
+		arguments.push_m_runs,
 		arguments.tp_probability,
-		arguments.convergence_finest_precision,
+		arguments.power_iteration_finest_precision,
 		arguments.push_finest_precision,
 		arguments.local_communities_finest_precision,
 	)
