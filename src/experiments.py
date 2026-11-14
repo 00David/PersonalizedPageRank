@@ -13,6 +13,7 @@ from src.experiments_utils.local_communities import (
 	LocalCommunity,
 	mass_by_distance,
 	plot_community,
+	plot_community_drawing,
 	plot_distance_panels,
 )
 from src.experiments_utils.pagerank_convergence import (
@@ -478,6 +479,7 @@ LOCAL_COMMUNITIES_FILENAME = "local_communities.csv"
 LOCAL_COMMUNITIES_SIZES_FILENAME = "local_communities_sizes.png"
 LOCAL_COMMUNITIES_DISTANCE_FILENAME = "local_communities_distance.png"
 LOCAL_COMMUNITIES_COMMUNITY_FILENAME = "local_communities_community-{position}.png"
+LOCAL_COMMUNITIES_DRAWING_FILENAME = "local_communities_drawing-{position}.png"
 
 
 def analyze_local_communities(
@@ -500,6 +502,8 @@ def analyze_local_communities(
 		- local_communities_community-<position>.png: for each start vertex, drawing of its community and its
 			neighbors, next to its subplot of local_communities_distance.png (skipped if the community is empty, or
 			if there are more than MAX_DRAWN_VERTICES vertices to draw).
+		- local_communities_drawing-<position>.png: the same drawing of the community alone, without the subplot
+			(skipped in the same cases).
 	"""
 	if graph is None:
 		graph = load_graph(input_file)
@@ -606,21 +610,20 @@ def analyze_local_communities(
 	)
 	print("Saved PPR mass against distance plot in: " + str(distance_filepath))
 
-	# Drawing of the community of every start vertex, if possible
+	# Drawing of the community of every start vertex, if possible: next to its subplot, and alone
 	for position, local_community in local_communities.items():
-		community_filepath = output_path / LOCAL_COMMUNITIES_COMMUNITY_FILENAME.format(
-			position=position.replace(" ", "_")
-		)
-		plotted = plot_community(
-			graph,
-			local_community,
-			f"Local community of the {position} vertex ({parameters}, precision {finest_precision_text})",
-			community_filepath,
-		)
+		file_position = position.replace(" ", "_")
+		title_start = f"Local community of the {position} vertex"
+		title_end = f"({parameters}, precision {finest_precision_text})"
+		community_filepath = output_path / LOCAL_COMMUNITIES_COMMUNITY_FILENAME.format(position=file_position)
+		drawing_filepath = output_path / LOCAL_COMMUNITIES_DRAWING_FILENAME.format(position=file_position)
+		plotted = plot_community(graph, local_community, f"{title_start} {title_end}", community_filepath)
+		# Narrower figure: title on two lines
+		plot_community_drawing(graph, local_community, f"{title_start}\n{title_end}", drawing_filepath)
 		if plotted:
-			print("Saved community plot in: " + str(community_filepath))
+			print("Saved community plots in: " + str(community_filepath) + ", " + str(drawing_filepath))
 		else:
-			print(f"Skipped community plot of the {position} vertex: empty or too large community to draw")
+			print(f"Skipped community plots of the {position} vertex: empty or too large community to draw")
 
 	print(f"  done ({time.perf_counter() - start:.2f}s)")
 	print()
@@ -629,9 +632,9 @@ def analyze_local_communities(
 
 if __name__ == "__main__":
 	# analyze_degrees("data/dblp-undirected.txt", "results")
-	analyze_convergence("data/dblp-undirected.txt", "results", 10, 0.1)
+	# analyze_convergence("data/dblp-undirected.txt", "results", 10, 0.1)
 	# analyze_personalized_pagerank_convergence_push("data/dblp-undirected.txt", "results", 30, 0.1)
-	# analyze_local_communities("data/dblp-undirected.txt", "results", 0.1)
+	analyze_local_communities("data/dblp-undirected.txt", "results", 0.1)
 	# analyze_support_sizes("results")
 
 	# run_all_experiments("data/dblp-undirected.txt", "results", 10, 30, 0.1)

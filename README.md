@@ -103,6 +103,7 @@ Dans le dossier des résultats, un sous-dossier par étude :
   - `local_communities_distance.png` : un sous-graphique par source, masse du PPR à chaque distance de la source,
     dans et hors de la communauté, à la précision la plus fine ;
   - `local_communities_community-<position>.png` : pour chaque source, dessin de la communauté et de ses voisins, à côté de son sous-graphique de `local_communities_distance.png`. Non produit si la communauté est vide ou s'il y a plus de 500 sommets à dessiner.
+  - `local_communities_drawing-<position>.png` : le même dessin de la communauté seul, sans le sous-graphique. Non produit dans les mêmes cas.
 
 **Les études de la convergence du PPR par push, des tailles de support et des communautés locales nécessitent un graphe non dirigé** : elles sont sautées si le graphe est dirigé.
 

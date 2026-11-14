@@ -355,6 +355,43 @@ def _draw_community(axes: Axes, graph: csr_array, local_community: LocalCommunit
 	)
 
 
+def _is_drawable(graph: csr_array, local_community: LocalCommunity) -> bool:
+	"""Whether the community can be drawn: not empty, and at most MAX_DRAWN_VERTICES vertices to draw."""
+	n_drawn = len(_drawn_vertices(graph, local_community.community))
+	return 0 < n_drawn <= MAX_DRAWN_VERTICES
+
+
+def plot_community_drawing(graph: csr_array, local_community: LocalCommunity, title: str, filepath: str | Path) -> bool:
+	"""Plot only the drawing of the community of a start vertex (left part of plot_community), and save it as an image.
+
+	Parameters
+	----------
+	graph : csr_array
+		Adjacency matrix of shape (n, n) of an undirected graph; CSR format.
+	local_community : LocalCommunity
+		Start vertex and its local community.
+	title : str
+		Title of the figure.
+	filepath : str or Path
+		Image file to create, e.g. "local_communities_drawing-median_degree.png".
+
+	Returns
+	-------
+	bool
+		False if not plotted (no image created): empty community, or more than MAX_DRAWN_VERTICES vertices to draw.
+	"""
+	if not _is_drawable(graph, local_community):
+		return False
+
+	figure = Figure(figsize=(8.5, 7.5), dpi=150, facecolor=SURFACE_COLOR, layout="constrained")
+	axes = figure.subplots()
+	_draw_community(axes, graph, local_community)
+
+	figure.suptitle(title, x=0.01, ha="left", fontsize=12, color=TEXT_PRIMARY_COLOR)
+	figure.savefig(filepath)
+	return True
+
+
 def plot_community(graph: csr_array, local_community: LocalCommunity, title: str, filepath: str | Path) -> bool:
 	"""Plot, side by side, the drawing of the community of a start vertex and its PPR mass at each distance (as in
 	plot_distance_panels), and save it as an image.
@@ -375,8 +412,7 @@ def plot_community(graph: csr_array, local_community: LocalCommunity, title: str
 	bool
 		False if not plotted (no image created): empty community, or more than MAX_DRAWN_VERTICES vertices to draw.
 	"""
-	n_drawn = len(_drawn_vertices(graph, local_community.community))
-	if n_drawn == 0 or n_drawn > MAX_DRAWN_VERTICES:
+	if not _is_drawable(graph, local_community):
 		return False
 
 	figure = Figure(figsize=(14, 7), dpi=150, facecolor=SURFACE_COLOR, layout="constrained")
