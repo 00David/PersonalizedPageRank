@@ -4,6 +4,10 @@
 **Yahya MUDALLAL**  
 **David VADIMON**
 
+- [Rapport](Rapport_projet_PPR.pdf)
+- [Énoncé du projet](projet_PPR.pdf)
+- Références littéraires dans `references/`
+
 ## Installation
 
 Nécessite Python >= 3.14, éventuellement avec [uv](https://docs.astral.sh/uv/).
@@ -32,7 +36,11 @@ valeurs par défaut.
 Installe l'environnement virtuel, puis lance `main.py` (voir ci-dessous) avec les arguments donnés.  
 Si pas d'arguments, lance sur `data/dblp-undirected.txt` avec les options par défaut.
 
-Exemple :
+Exemples :
+
+```bash
+./run_experiments.sh
+```
 
 ```bash
 ./run_experiments.sh data/dblp-undirected.txt -n 5 -m 10 -t 0.1
