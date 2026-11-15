@@ -8,6 +8,12 @@ from scipy.sparse import csr_array
 
 from src.common import compute_degrees, is_directed, precisions_up_to
 from src.core_pagerank import transition_matrix_from_CSR
+from src.experiments_utils.conductance_profiles import (
+	ConductanceProfile,
+	best_sweep_set,
+	lazy_equivalent_tp_probability,
+	plot_conductance_profiles,
+)
 from src.experiments_utils.degrees_analysis import plot_degree_distribution
 from src.experiments_utils.local_communities import (
 	LocalCommunity,
@@ -24,8 +30,8 @@ from src.experiments_utils.pagerank_convergence import (
 from src.experiments_utils.plot_style import CURVE_COLORS
 from src.experiments_utils.support_sizes import plot_support_sizes, read_support_sizes
 from src.load import load_graph
-from src.personalized_pagerank import personalized_pagerank_push
-from src.sweepcut import sweepcut
+from src.personalized_pagerank import personalized_pagerank, personalized_pagerank_push
+from src.sweepcut import sweep_profile, sweepcut
 
 # Default number of runs averaged for each time measure from a single start vertex
 DEFAULT_POWER_ITERATION_N_RUNS = 1
@@ -99,6 +105,16 @@ def run_all_experiments(
 			output_folder,
 			tp_probability,
 			local_communities_finest_precision,
+			graph=graph,
+			degrees=degrees,
+		)
+
+		analyze_conductance_profiles(
+			input_file,
+			output_folder,
+			tp_probability,
+			local_communities_finest_precision,
+			power_iteration_finest_precision,
 			graph=graph,
 			degrees=degrees,
 		)
@@ -630,11 +646,146 @@ def analyze_local_communities(
 	return
 
 
+CONDUCTANCE_PROFILES_SUBFOLDER = "conductance_profiles"
+CONDUCTANCE_PROFILES_FILENAME = "conductance_profiles.csv"
+CONDUCTANCE_PROFILES_PLOT_FILENAME = "conductance_profiles.png"
+
+
+def analyze_conductance_profiles(
+	input_file: str,
+	output_folder: str,
+	tp_probability: float = DEFAULT_TP_PROBABILITY,
+	push_precision: float = DEFAULT_LOCAL_COMMUNITIES_FINEST_PRECISION,
+	power_iteration_precision: float = DEFAULT_POWER_ITERATION_FINEST_PRECISION,
+	graph: csr_array | None = None,
+	degrees: npt.NDArray[np.int64] | None = None,
+):
+	"""Compare the conductance profiles (conductance of every sweep set) of the PPR by push and by power iteration, from
+	the 4 start vertices of analyze_local_communities (undirected graph only).
+
+	The push computes the PPR of the lazy walk: the power iteration is run with the equivalent teleportation probability
+	of the standard walk (see lazy_equivalent_tp_probability), so that both compute the same vector, up to precision.
+
+	Creates in output_folder/conductance_profiles:
+		- conductance_profiles.csv: per start vertex, the community of the push (size, conductance), the best sweep set
+			of the power iteration (global, and among volumes at most vol(V) / 2), the overlap of both sweep orders on
+			the community size, and the power iteration conductance at that size.
+		- conductance_profiles.png: conductance against the sweep set size, for both PPR and every start vertex (power
+			iteration: sweep sets of volume at most vol(V) / 2 only).
+	"""
+	if graph is None:
+		graph = load_graph(input_file)
+		print("Loaded input from: " + input_file)
+
+	if is_directed(graph):
+		raise ValueError("the approximate personalized pagerank (push) requires an undirected graph")
+
+	if degrees is None:
+		degrees = compute_degrees(graph, False)
+
+	name = Path(input_file).stem
+	power_iteration_tp_probability = lazy_equivalent_tp_probability(tp_probability)
+
+	print()
+	print(
+		f"Analyzing conductance profiles ({name}, teleportation probability {tp_probability} for the push, "
+		f"{power_iteration_tp_probability:.4f} for the power iteration)..."
+	)
+
+	output_path = Path(output_folder) / CONDUCTANCE_PROFILES_SUBFOLDER
+	output_path.mkdir(parents=True, exist_ok=True)
+
+	start = time.perf_counter()
+
+	T = transition_matrix_from_CSR(graph)
+	half_volume = degrees.sum() / 2
+
+	profiles: list[ConductanceProfile] = []
+	csv_rows: list[dict[str, str | int | float]] = []
+	for position, vertex in _start_vertices_by_degree(degrees).items():
+		push_ranks, _, _ = personalized_pagerank_push(graph, degrees, vertex, push_precision, tp_probability)
+		push_order, push_conductances = sweep_profile(graph, degrees, push_ranks)
+		push_best = best_sweep_set(push_conductances, np.cumsum(degrees[push_order]))
+
+		power_ranks, iterations = personalized_pagerank(
+			T, vertex, power_iteration_tp_probability, power_iteration_precision
+		)
+		power_order, power_conductances = sweep_profile(graph, degrees, power_ranks)
+		power_volumes = np.cumsum(degrees[power_order])
+		power_best = best_sweep_set(power_conductances, power_volumes)
+		power_best_half = best_sweep_set(power_conductances, power_volumes, half_volume)
+
+		community_size = push_best + 1
+		common = len(np.intersect1d(push_order[:community_size], power_order[:community_size]))
+
+		label = f"Degree {degrees[vertex]} ({position.removesuffix(' degree')})"
+		profiles.append(
+			ConductanceProfile(
+				label=label,
+				color=CURVE_COLORS[position],
+				push_conductances=push_conductances,
+				# Drawn up to vol(V) / 2: beyond, a sweep set is the complement of a smaller set (symmetric conductance)
+				power_iteration_conductances=power_conductances[power_volumes <= half_volume],
+				push_best=push_best,
+				power_iteration_best=power_best_half,
+			)
+		)
+		csv_rows.append(
+			{
+				"graph": name,
+				"start_vertex": vertex,
+				"degree": int(degrees[vertex]),
+				"push_tp_probability": tp_probability,
+				"push_precision": push_precision,
+				"push_support_size": len(push_order),
+				"push_community_size": community_size,
+				"push_conductance": float(push_conductances[push_best]),
+				"power_iteration_tp_probability": power_iteration_tp_probability,
+				"power_iteration_precision": power_iteration_precision,
+				"power_iteration_iterations": iterations,
+				"power_iteration_support_size": len(power_order),
+				"power_iteration_best_size": power_best + 1,
+				"power_iteration_best_conductance": float(power_conductances[power_best]),
+				"power_iteration_best_half_volume_size": power_best_half + 1,
+				"power_iteration_best_half_volume_conductance": float(power_conductances[power_best_half]),
+				"common_vertices_at_community_size": common,
+				"power_iteration_conductance_at_community_size": float(power_conductances[push_best]),
+			}
+		)
+		print(
+			f"  {label}: push community {community_size} vertices (conductance {push_conductances[push_best]:.3f}); "
+			f"power iteration best {power_best + 1} vertices ({power_conductances[power_best]:.3f}), "
+			f"{power_best_half + 1} with volume <= vol(V)/2 ({power_conductances[power_best_half]:.3f}); "
+			f"{common}/{community_size} common first vertices"
+		)
+
+	csv_filepath = output_path / CONDUCTANCE_PROFILES_FILENAME
+	with csv_filepath.open("w", newline="") as file:
+		writer = csv.DictWriter(file, fieldnames=list(csv_rows[0]))
+		writer.writeheader()
+		writer.writerows(csv_rows)
+	print("Saved conductance profiles measures in: " + str(csv_filepath))
+
+	plot_filepath = output_path / CONDUCTANCE_PROFILES_PLOT_FILENAME
+	plot_conductance_profiles(
+		profiles,
+		f"Conductance of the sweep sets ({name}, teleportation probability {tp_probability:g}, "
+		f"push precision {push_precision:g})",
+		plot_filepath,
+	)
+	print("Saved conductance profiles plot in: " + str(plot_filepath))
+
+	print(f"  done ({time.perf_counter() - start:.2f}s)")
+	print()
+	return
+
+
 if __name__ == "__main__":
 	# analyze_degrees("data/dblp-undirected.txt", "results")
 	# analyze_convergence("data/dblp-undirected.txt", "results", 10, 0.1)
 	# analyze_personalized_pagerank_convergence_push("data/dblp-undirected.txt", "results", 30, 0.1)
 	analyze_local_communities("data/dblp-undirected.txt", "results", 0.1)
+	# analyze_conductance_profiles("data/dblp-undirected.txt", "results", 0.1)
 	# analyze_support_sizes("results")
 
 	# run_all_experiments("data/dblp-undirected.txt", "results", 10, 30, 0.1)
