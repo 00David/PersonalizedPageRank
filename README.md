@@ -104,8 +104,14 @@ Dans le dossier des résultats, un sous-dossier par étude :
     dans et hors de la communauté, à la précision la plus fine ;
   - `local_communities_community-<position>.png` : pour chaque source, dessin de la communauté et de ses voisins, à côté de son sous-graphique de `local_communities_distance.png`. Non produit si la communauté est vide ou s'il y a plus de 500 sommets à dessiner.
   - `local_communities_drawing-<position>.png` : le même dessin de la communauté seul, sans le sous-graphique. Non produit dans les mêmes cas.
+- `conductance_profiles/` : profils de conductance du sweepcut (conductance de chaque ensemble balayé S_j en fonction de
+  sa taille), depuis les 4 mêmes sources, pour le Personalized PageRank par push et par itération. Le push calcule le
+  PPR de la marche paresseuse : l'itération utilise la probabilité de téléportation équivalente 2α / (1 + α).
+  - `conductance_profiles.csv` : par source, communauté du push (taille, conductance), meilleur ensemble balayé du PPR
+    par itération (global, et parmi les volumes ≤ vol(V)/2), sommets communs aux deux ordres de balayage ;
+  - `conductance_profiles.png` : les profils (itération : ensembles de volume ≤ vol(V)/2 seulement).
 
-**Les études de la convergence du PPR par push, des tailles de support et des communautés locales nécessitent un graphe non dirigé** : elles sont sautées si le graphe est dirigé.
+**Les études de la convergence du PPR par push, des tailles de support, des communautés locales et des profils de conductance nécessitent un graphe non dirigé** : elles sont sautées si le graphe est dirigé.
 
 Les textes des figures sont en anglais.
 
