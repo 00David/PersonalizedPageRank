@@ -769,7 +769,7 @@ def analyze_conductance_profiles(
 	plot_filepath = output_path / CONDUCTANCE_PROFILES_PLOT_FILENAME
 	plot_conductance_profiles(
 		profiles,
-		f"Conductance of the sweep sets ({name}, teleportation probability {tp_probability:g}, "
+		f"Conductance of the sweep sets\n({name}, teleportation probability {tp_probability:g}, "
 		f"push precision {push_precision:g})",
 		plot_filepath,
 	)

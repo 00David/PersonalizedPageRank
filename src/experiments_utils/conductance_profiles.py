@@ -66,9 +66,10 @@ def plot_conductance_profiles(profiles: list[ConductanceProfile], title: str, fi
 	its best sweep set, whose size and conductance are in the legend) and PPR by power iteration (dashed line, cross on
 	its best sweep set).
 
-	Log X axis: sizes from 1 to the support size. Compact figure, to fit in the width of a report page.
+	Log X axis: sizes from 1 to the support size. Nearly square figure with its legend below the plot, to sit beside
+	another figure in a report page.
 	"""
-	figure = Figure(figsize=(8, 3.2), dpi=200, facecolor=SURFACE_COLOR, layout="constrained")
+	figure = Figure(figsize=(6.4, 5.6), dpi=200, facecolor=SURFACE_COLOR, layout="constrained")
 	axes = figure.subplots()
 
 	for profile in profiles:
@@ -122,12 +123,13 @@ def plot_conductance_profiles(profiles: list[ConductanceProfile], title: str, fi
 		"Community S (push minimum)",
 		"Power iteration minimum (vol ≤ vol(V)/2)",
 	]
-	# One legend, beside the plot (not the one of style_axes, inside the plot)
+	# One legend, below the plot (not the one of style_axes, inside the plot)
 	axes.get_legend().remove()
 	figure.legend(
 		handles,
 		labels,
-		loc="outside right center",
+		loc="outside lower center",
+		ncols=2,
 		frameon=False,
 		labelcolor=TEXT_PRIMARY_COLOR,
 		fontsize=8,
